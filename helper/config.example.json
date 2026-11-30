@@ -1,0 +1,19 @@
+{
+  "port": 8765,
+  "helper_key": "wird-beim-ersten-start-automatisch-erzeugt",
+  "allowed_origins": [
+    "http://127.0.0.1:8765",
+    "http://localhost:8765",
+    "https://IHR-GITHUB-NAME.github.io"
+  ],
+  "gmail": {
+    "address": "ihre.adresse@gmail.com",
+    "app_password": "xxxx xxxx xxxx xxxx",
+    "sender_name": "Vorname Name"
+  },
+  "linkedin": {
+    "access_token": "",
+    "author_urn": "urn:li:person:XXXXXXXX",
+    "api_version": "202510"
+  }
+}

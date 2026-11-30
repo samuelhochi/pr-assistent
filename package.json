@@ -1,0 +1,31 @@
+{
+  "name": "grundrechtsinitiative-pr-assistent",
+  "version": "2.2.0",
+  "private": true,
+  "description": "Grundrechtsinitiative · Medien- und PR-Assistent – Entwürfe für News-E-Mail, LinkedIn, Leserbriefe und Kommentare auf Grundlage der Grundpositionen. Lokal, offline, ohne KI-Automatik.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/unit/*.test.ts",
+    "test:e2e": "python3 tests/e2e/run_e2e.py",
+    "test:helper": "python3 tests/helper_test.py"
+  },
+  "dependencies": {
+    "dompurify": "3.4.14",
+    "jszip": "3.10.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.2.108",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-icons": "5.7.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "0.28.2",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

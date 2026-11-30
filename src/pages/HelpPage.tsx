@@ -1,0 +1,141 @@
+import { useState } from 'react';
+import { ShortcutHelp } from '../App';
+
+export function HelpPage() {
+  const [keys, setKeys] = useState(false);
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>Hilfe & Bedienungsanleitung</h1>
+          <div className="sub">Kurzanleitung zum Medien- und PR-Assistenten der Grundrechtsinitiative.</div>
+        </div>
+        <div className="actions">
+          <button className="btn" onClick={() => setKeys(true)}>
+            Tastenkombinationen
+          </button>
+        </div>
+      </div>
+      <div className="grid g-2">
+        <section className="card card-pad help-doc span-2">
+          <h2>Anmeldung und Grundrechtsinitiative</h2>
+          <ul>
+            <li>
+              <strong>Anmeldung:</strong> Name, E-Mail-Adresse und Passwort müssen zusammenpassen. Nach 5 Fehlversuchen ist die Anmeldung 5 Minuten gesperrt. Nach 60 Minuten ohne Bedienung werden Sie automatisch abgemeldet.
+            </li>
+            <li>
+              <strong>Passwort vergessen:</strong> Die Administration setzt es unter «Admin» zurück; bei der nächsten Anmeldung legen Sie ein neues fest.
+            </li>
+            <li>
+              <strong>Initiativtext:</strong> Unter «Strategie» und «Initiative» sehen Sie denselben Text – eine Änderung gilt überall.
+            </li>
+            <li>
+              <strong>Medienanfragen</strong> werden alle 15 Minuten aus dem verbundenen Postfach übernommen (Stichwörter unter Admin › Zugangsdaten). Bereits erfasste E-Mails werden nicht doppelt übernommen.
+            </li>
+            <li>
+              <strong>Schweizer Tournee:</strong> Doppelklick auf einen Kalendertag erfasst einen Event. Partner werden einmal erfasst und beliebig vielen Events zugeordnet. Die Kalenderdatei (.ics) lässt sich in Outlook oder Google Kalender importieren.
+            </li>
+            <li>
+              <strong>Innovatives Marketing und Bildgenerator:</strong> Auftrag kopieren, in Ihrem ChatGPT-Konto einfügen, Antwort bzw. Bild zurückholen. Die Designrichtlinie und die Referenzbilder sorgen für eine einheitliche Bildsprache.
+            </li>
+            <li>
+              <strong>E-Mail-Signatur:</strong> Einstellungen › Profil. Bilder und Logos werden beim Versand eingebettet.
+            </li>
+          </ul>
+        </section>
+        <section className="card card-pad help-doc">
+          <h2>Erste Schritte</h2>
+          <ol>
+            <li>
+              Word- und PDF-Dateien in den Ordner <span className="mono">Quellenordner\Grundpositionen</span> legen; sie erscheinen unter <a href="#/artikel">Grundpositionen</a>.
+            </li>
+            <li>
+              Die Excel-Versandliste in <span className="mono">Quellenordner\E-Mail-Versand-Liste</span> pflegen; sie erscheint unter <a href="#/kontakte">Kontakte</a>. Bilder liegen in <span className="mono">Quellenordner\Bilder</span>.
+            </li>
+            <li>
+              Unter <a href="#/einstellungen?tab=standard">Einstellungen › Standardwerte</a> Absender, Anrede, Gruss, Limits und Suchbegriffe festlegen.
+            </li>
+            <li>Für Versand und Mediensuche den lokalen Helfer starten (siehe rechts).</li>
+          </ol>
+
+          <h3>Entwürfe verfassen</h3>
+          <ul>
+            <li>
+              <strong>Vorlage aus Grundpositionen (ohne KI):</strong> stellt passende Sätze aus den Grundpositionen zu einem Entwurf zusammen. Bitte immer prüfen und anpassen.
+            </li>
+            <li>
+              <strong>Mit Chat-Konto (manuell):</strong> Auftrag kopieren, in ChatGPT einfügen, Antwort («Code kopieren») zurück ins Antwortfeld einfügen. Es gibt keine automatische Verbindung.
+            </li>
+            <li>
+              <strong>Hervorhebungen:</strong> Satz markieren und «Fett» oder «Schlüsselsatz» (fett und blau, einer pro Text) wählen. Im Text erscheinen sie als **fett** und [[blau]]. Sie zählen nicht zum Limit.
+            </li>
+            <li>
+              <strong>Limit:</strong> in 100er-Schritten wählbar. Bei E-Mail und Leserbrief zählen Anrede, Gruss und Absender mit. «Kürzen» schneidet am Satzende.
+            </li>
+            <li>Der Text wird automatisch gespeichert. Jede Version ist im Änderungsverlauf nachvollziehbar.</li>
+          </ul>
+
+          <h3>Leserbriefe und Kommentare</h3>
+          <ul>
+            <li>
+              Medienartikel finden Sie über die <a href="#/medien">Mediensuche</a> (Bing- und Google-Feeds) oder erfassen sie manuell.
+            </li>
+            <li>Pro Medienartikel entsteht höchstens ein Leserbrief und ein Kommentar.</li>
+            <li>«Nicht relevant» erledigt den Artikel ohne Text – nur im jeweiligen Menü. «Für erneute Bearbeitung freigeben» macht es rückgängig.</li>
+            <li>Leserbriefe senden Sie per E-Mail an die Redaktion oder laden sie als PDF-Brief herunter. Kommentare kopieren Sie und fügen sie auf der Artikelseite ein.</li>
+          </ul>
+
+          <h3>Senden ohne Doppelversand</h3>
+          <p>Vor jedem Versand erscheint eine Vorschau mit Empfängern. Nach dem Versand ist der Entwurf gesperrt. Kontakte, die eine E-Mail bereits erhalten haben, werden automatisch übersprungen.</p>
+        </section>
+
+        <section className="card card-pad help-doc">
+          <h2>Lokaler Helfer (Gmail, LinkedIn, Feeds)</h2>
+          <p>Browser dürfen aus Sicherheitsgründen keine E-Mails versenden. Das übernimmt ein kleines Python-Programm auf Ihrem Computer.</p>
+          <ol>
+            <li>
+              Python 3 installieren (<span className="mono">python.org</span>, bei der Installation «Add to PATH» ankreuzen).
+            </li>
+            <li>
+              Im Programmordner <span className="mono">helper\Helfer starten.bat</span> doppelklicken. Beim ersten Start wird <span className="mono">helper\config.json</span> angelegt und ein Helfer-Schlüssel angezeigt.
+            </li>
+            <li>
+              Beim ersten Start das Startpasswort für «Admin» eingeben. Danach erledigt die App die Verbindung automatisch, wenn sie über http://127.0.0.1:8765 geöffnet wird.
+            </li>
+            <li>
+              <strong>Gmail:</strong> Im Google-Konto die Zweistufige Bestätigung aktivieren, ein «App-Passwort» erstellen und unter <a href="#/admin?tab=zugang">Admin › Zugangsdaten</a> eintragen. Für Medienanfragen in Gmail IMAP aktivieren.
+            </li>
+            <li>
+              <strong>LinkedIn / Facebook:</strong> Zugangstoken und Personen- bzw. Seiten-ID unter <a href="#/admin?tab=zugang">Admin › Zugangsdaten</a> eintragen und unter «Kontoverknüpfungen» testen.
+            </li>
+          </ol>
+          <p className="small muted">Der Helfer kann die App auch offline unter http://127.0.0.1:8765 bereitstellen – wie bisher.</p>
+
+          <h3>Synchronisation oder Datensicherung?</h3>
+          <ul>
+            <li>
+              <strong>Synchronisation</strong> führt die Daten zweier Computer zusammen. Nichts wird unkontrolliert überschrieben, Widersprüche erscheinen als Konflikte.
+            </li>
+            <li>
+              <strong>Datensicherung</strong> ist eine vollständige Kopie. Die Wiederherstellung ersetzt alle Daten, z. B. auf einem neuen Computer.
+            </li>
+            <li>Vor kritischen Vorgängen legt die App automatisch einen Wiederherstellungspunkt an (Einstellungen › Datenbank).</li>
+          </ul>
+
+          <h3>Löschen, Archiv, Papierkorb</h3>
+          <p>Gelöschte Einträge landen im Papierkorb und lassen sich wiederherstellen. Archivierte Einträge sind ausgeblendet, aber erhalten. Rückgängig/Wiederholen: Strg+Z / Strg+Y.</p>
+
+          <h3>Anmeldung und Konto</h3>
+          <p>
+            Ein Computer, ein Benutzer. Beim ersten Öffnen melden Sie sich mit dem gemeinsamen Einrichtungszugang an (Name «Admin», E-Mail info@grundrechtsinitiative.ch, Einrichtungspasswort) und legen sofort Ihr persönliches Konto mit Name, E-Mail-Adresse und eigenem Passwort an. Danach ist die Anmeldung als Admin auf diesem Computer nicht mehr möglich. Alle Benutzer haben dieselben Rechte.
+          </p>
+          <p>Name und E-Mail ändern Sie unter «Admin › Mein Konto», das Passwort oben rechts über Ihren Namen. Passwort vergessen? Helfer beenden, die Datei helper\users.json löschen und neu einrichten – Ihre Daten bleiben erhalten.</p>
+
+          <h3>Offline</h3>
+          <p>Nach dem ersten Aufruf funktioniert die App auch ohne Internet. Nur Versand, Veröffentlichung und Mediensuche brauchen eine Verbindung.</p>
+        </section>
+      </div>
+      {keys && <ShortcutHelp onClose={() => setKeys(false)} />}
+    </div>
+  );
+}
