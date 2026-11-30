@@ -73,7 +73,7 @@ export interface Contact extends BaseRecord {
   notes?: string;
   active: boolean;
   organisation?: string;
-  /** Herkunft: Excel-Liste im Quellenordner «E-Mail-Versand-Liste» (wird dort gepflegt) */
+  /** Herkunft: Excel-Liste im Quellenordner «EMail_Versand_Liste» (wird dort gepflegt) */
   sourceFile?: string;
 }
 
