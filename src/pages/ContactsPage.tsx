@@ -27,7 +27,7 @@ export function ContactsPage() {
       const l = await listSources();
       setSrc(l);
       const r = await syncContacts(l);
-      if (!r.file) toast('Keine Excel-Datei im Ordner «E-Mail-Versand-Liste» gefunden.', 'err');
+      if (!r.file) toast('Keine Excel-Datei im Ordner «EMail_Versand_Liste» gefunden.', 'err');
       else toast(`Versandliste «${r.file}»: ${r.added} neu, ${r.updated} geändert, ${r.unchanged} unverändert${r.removed ? `, ${r.removed} deaktiviert` : ''}.`);
       r.errors.forEach((e) => toast(e, 'info'));
     } catch (e) {
@@ -76,7 +76,7 @@ export function ContactsPage() {
       <section className="card card-pad row" style={{ marginBottom: 16 }}>
         <LuFileSpreadsheet aria-hidden />
         <span className="mono small" style={{ flex: 1, overflowWrap: 'anywhere' }}>
-          {listFile ? `${src?.folders.kontakte.path}\\${listFile.name}` : src ? 'Keine Excel-Datei im Ordner «E-Mail-Versand-Liste».' : 'Quellenordner nur mit laufendem Helfer lesbar.'}
+          {listFile ? `${src?.folders.kontakte.path}\\${listFile.name}` : src ? 'Keine Excel-Datei im Ordner «EMail_Versand_Liste».' : 'Quellenordner nur mit laufendem Helfer lesbar.'}
         </span>
         <span className="small muted">
           {contacts.data.filter((c) => c.sourceFile && c.active).length} aus der Liste · {contacts.data.filter((c) => !c.sourceFile).length} zusätzlich
@@ -154,7 +154,7 @@ export function ContactsPage() {
         )}
         empty={
           <Empty icon={<LuUsers />} title="Noch keine Kontakte">
-            Legen Sie die Excel-Versandliste in den Ordner «Quellenordner\E-Mail-Versand-Liste» und klicken Sie «Aus Versandliste aktualisieren».
+            Legen Sie die Excel-Versandliste in den Ordner «Quellenordner\EMail_Versand_Liste» und klicken Sie «Aus Versandliste aktualisieren».
           </Empty>
         }
       />
