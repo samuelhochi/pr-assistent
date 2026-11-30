@@ -1,5 +1,5 @@
 // Service Worker: hält die App-Dateien offline verfügbar. Anwendungsdaten liegen ausschliesslich in IndexedDB.
-const CACHE = 'hwa-2.2.0-2026-11-30T12:51:31.919Z';
+const CACHE = 'hwa-2.2.0-2026-11-30T13:31:21.933Z';
 const SHELL = ['./', './index.html', './app.js', './app.css', './icon.svg', './manifest.webmanifest', './logo.png', './fonts/DMSans.woff', './fonts/DMSans-Italic.woff', './pdf.worker.min.mjs', './chunks/chunk-AUDU62DD.js', './chunks/chunk-PU3PD5JQ.js', './chunks/chunk-XJGRPJOY.js', './chunks/chunk-XSL2D673.js', './chunks/pdf-3PSAOHRN.js', './chunks/pdf.min-J5CJKFCH.js', './chunks/repo-6NBIJJOT.js'];
 
 self.addEventListener('install', (event) => {
