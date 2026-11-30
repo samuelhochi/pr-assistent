@@ -50,7 +50,7 @@ export function HelpPage() {
               Word- und PDF-Dateien in den Ordner <span className="mono">Quellenordner\Grundpositionen</span> legen; sie erscheinen unter <a href="#/artikel">Grundpositionen</a>.
             </li>
             <li>
-              Die Excel-Versandliste in <span className="mono">Quellenordner\E-Mail-Versand-Liste</span> pflegen; sie erscheint unter <a href="#/kontakte">Kontakte</a>. Bilder liegen in <span className="mono">Quellenordner\Bilder</span>.
+              Die Excel-Versandliste in <span className="mono">Quellenordner\EMail_Versand_Liste</span> pflegen; sie erscheint unter <a href="#/kontakte">Kontakte</a>. Bilder liegen in <span className="mono">Quellenordner\Bilder</span>.
             </li>
             <li>
               Unter <a href="#/einstellungen?tab=standard">Einstellungen › Standardwerte</a> Absender, Anrede, Gruss, Limits und Suchbegriffe festlegen.
