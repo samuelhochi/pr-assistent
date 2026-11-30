@@ -28,7 +28,7 @@ Grundlage der ganzen Kommunikation ist der Ordner `Quellenordner` neben dem Prog
 | Unterordner | Inhalt | In der App |
 | --- | --- | --- |
 | `Grundpositionen` | Word (.docx), PDF, Text (.txt, .md) | **Daten › Grundpositionen** – Grundlage für E-Mail, LinkedIn, Leserbriefe, Kommentare. Geänderte Dateien werden neu eingelesen, entfernte archiviert. Bei PDF werden Kopf- und Fusszeilen, Seitenzahlen und Adressen entfernt. |
-| `E-Mail-Versand-Liste` | Excel-Liste (.xlsx) mit Spalte «E-Mail» | **Daten › Kontakte** – jedes Tabellenblatt mit E-Mail-Spalte; Gruppe = «Blatt – Kategorie» (z. B. «Medien – Redaktion / Medium»). Im E-Mail-Editor: «+ Politik (alle)», «+ Medien (alle)», Suche. Adressen, die aus der Liste verschwinden, werden deaktiviert. |
+| `EMail_Versand_Liste` | Excel-Liste (.xlsx) mit Spalte «E-Mail» | **Daten › Kontakte** – jedes Tabellenblatt mit E-Mail-Spalte; Gruppe = «Blatt – Kategorie» (z. B. «Medien – Redaktion / Medium»). Im E-Mail-Editor: «+ Politik (alle)», «+ Medien (alle)», Suche. Adressen, die aus der Liste verschwinden, werden deaktiviert. |
 | `Bilder` | JPG, PNG, WebP, GIF | **Bildgenerator › Bilddatenbank** und «Aus der Bilddatenbank wählen» bei LinkedIn. Neue Bilder werden dort gespeichert (nie überschrieben); «Entfernen» verschiebt nach `Bilder\_Papierkorb`. |
 
 Kontakte und Grundpositionen aus dem Ordner sind in der App schreibgeschützt – Änderungen bitte in der Datei. Zusätzliche Kontakte nur für die App bleiben möglich.
