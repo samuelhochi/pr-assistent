@@ -1,0 +1,31 @@
+# Abhängigkeiten (dist/ wird bewusst eingecheckt: so läuft der Helfer nach dem Herunterladen ohne Build)
+node_modules/
+
+# Persönliche und vertrauliche Daten – NIE einchecken
+/Quellenordner/
+/Admin-Passwort*
+*Passwort*.docx
+*Passwort*.txt
+*.kdbx
+
+# Zugangsdaten und Protokolle des lokalen Helfers – NIE einchecken
+helper/config.json
+helper/users.json
+helper/sent_log.json
+helper/*.tmp
+
+# Datensicherungen und Exporte
+*.zip
+hwa-*.json
+
+# Test- und Systemdateien
+tests/e2e/artifacts/
+__pycache__/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+~$*
+
+# Hilfsordner für das Hochladen im Browser
+/GitHub-Upload/
