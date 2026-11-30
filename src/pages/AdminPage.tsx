@@ -203,7 +203,7 @@ const FIELDS: { key: string; label: string; help?: string; group: string }[] = [
   { key: 'facebook.page_id', label: 'Seiten-ID', group: 'Facebook' },
   { key: 'facebook.page_access_token', label: 'Seiten-Zugangstoken', group: 'Facebook' },
   { key: 'media_keywords', label: 'Stichwörter für Medienanfragen', help: 'Eines pro Zeile. E-Mails mit diesen Wörtern im Betreff oder Text werden als Medienanfrage erfasst.', group: 'Medienanfragen' },
-  { key: 'source_dir', label: 'Quellenordner', help: 'Leer = Ordner «Quellenordner» neben dem Programmordner. Enthält die Unterordner Grundpositionen, E-Mail-Versand-Liste und Bilder.', group: 'Quellenordner' },
+  { key: 'source_dir', label: 'Quellenordner', help: 'Leer = Ordner «Quellenordner» neben dem Programmordner. Enthält die Unterordner Grundpositionen, EMail_Versand_Liste und Bilder.', group: 'Quellenordner' },
   { key: 'allowed_origins', label: 'Freigegebene Herkünfte', help: 'Eine pro Zeile, z. B. https://ihr-name.github.io – nötig für die Fassung auf GitHub Pages.', group: 'Lokaler Helfer' },
 ];
 
