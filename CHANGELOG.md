@@ -22,6 +22,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Automatischer Abgleich beim Anmelden und alle 10 Minuten.
 
 ### Behoben
+- Fassung auf GitHub Pages: Helfer-Schlüssel lässt sich jetzt direkt auf der Anmeldeseite eintragen («Verbindung zum lokalen Helfer»); https://samuelhochi.github.io ist im Helfer standardmässig freigegeben.
 - Admin › Zugangsdaten: Felder ohne Gruppe wurden falsch gespeichert.
 
 ## [2.1.0] – 30.11.2026

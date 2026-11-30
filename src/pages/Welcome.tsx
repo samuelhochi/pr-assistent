@@ -1,12 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuLock, LuPlug } from 'react-icons/lu';
 import { Field } from '../components/ui';
 import * as helper from '../lib/helper';
 
 /** Anmeldung: Name, E-Mail-Adresse und Passwort müssen übereinstimmen (Prüfung im lokalen Helfer).
  *  Beim ersten Öffnen auf einem Computer: Einrichtungszugang, danach persönliches Konto anlegen. */
-export function Login({ onLogin, onSetup, offline, firstRun, reason }: { onLogin: (a: helper.Account) => void; onSetup: () => void; offline: boolean; firstRun: boolean; reason?: string | null }) {
+export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect }: { onLogin: (a: helper.Account) => void; onSetup: () => void; offline: boolean; firstRun: boolean; reason?: string | null; onReconnect?: () => void }) {
   const [f, setF] = useState({ name: '', email: '', password: '' });
+  const remote = !helper.servedByHelper();
+  const [conn, setConn] = useState({ url: 'http://127.0.0.1:8765', key: '', open: false, msg: '' });
+  useEffect(() => {
+    if (remote) helper.helperConfig().then((c) => setConn((x) => ({ ...x, url: c.url, key: c.key, open: offline || !c.key })));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveConn = async () => {
+    await helper.saveHelperConfig(conn.url, conn.key);
+    try {
+      await helper.health();
+      setConn((x) => ({ ...x, msg: 'Verbindung zum Helfer hergestellt.' }));
+      onReconnect?.();
+    } catch (e) {
+      setConn((x) => ({ ...x, msg: e instanceof Error ? e.message : String(e) }));
+    }
+  };
   const [err, setErr] = useState<string | null>(reason ?? null);
   const [busy, setBusy] = useState(false);
 
@@ -45,6 +60,28 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason }: { onLogin
             Der lokale Helfer ist nicht erreichbar. Bitte <strong>helper\Helfer starten.bat</strong> ausführen und diese Seite neu laden.
           </div>
         </div>
+      )}
+      {remote && (
+        <details className="card card-pad" style={{ marginTop: 16 }} open={conn.open}>
+          <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Verbindung zum lokalen Helfer</summary>
+          <p className="small" style={{ marginTop: 8 }}>
+            Diese Fassung läuft im Internet, Ihre Daten und die Anmeldung bleiben auf Ihrem Computer. Starten Sie «Helfer starten.bat» und übernehmen Sie den <strong>Helfer-Schlüssel</strong> aus dem schwarzen Fenster.
+          </p>
+          <div className="stack">
+            <Field label="Adresse des Helfers" htmlFor="h-url">
+              <input id="h-url" className="input" value={conn.url} onChange={(e) => setConn({ ...conn, url: e.target.value })} />
+            </Field>
+            <Field label="Helfer-Schlüssel" htmlFor="h-key">
+              <input id="h-key" className="input" autoComplete="off" value={conn.key} onChange={(e) => setConn({ ...conn, key: e.target.value })} />
+            </Field>
+            <div className="row">
+              <button type="button" className="btn" onClick={saveConn}>
+                Verbindung speichern und prüfen
+              </button>
+              {conn.msg && <span className="small">{conn.msg}</span>}
+            </div>
+          </div>
+        </details>
       )}
       <form
         className="stack"

@@ -57,6 +57,9 @@ class AuthTest(unittest.TestCase):
         self.assertFalse(auth.verify_password("geheim-12345", h))
         self.assertNotIn("Geheim", h)
 
+    def test_pages_origin_allowed_by_default(self):
+        self.assertIn("https://samuelhochi.github.io", server.CFG["allowed_origins"])
+
     def test_production_setup_hash_not_plaintext(self):
         src = (Path(__file__).resolve().parents[1] / "helper" / "auth.py").read_text()
         self.assertIn('SETUP_HASH = os.environ.get("HWA_SETUP_HASH") or "pbkdf2_sha256$310000$', src)

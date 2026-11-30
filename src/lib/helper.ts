@@ -8,7 +8,7 @@ export interface HelperConfig {
   key: string;
 }
 
-const servedByHelper = () => typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+export const servedByHelper = () => typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 
 export async function helperConfig(): Promise<HelperConfig> {
   const url = (await getSetting<string>('helperUrl', servedByHelper() ? location.origin : 'http://127.0.0.1:8765')).replace(/\/$/, '');
@@ -26,6 +26,12 @@ export async function helperConfig(): Promise<HelperConfig> {
     }
   }
   return { url, key };
+}
+
+/** Verbindung zum Helfer speichern (für die Fassung auf GitHub Pages). */
+export async function saveHelperConfig(url: string, key: string) {
+  await setSetting('helperUrl', url.trim().replace(/\/$/, '') || 'http://127.0.0.1:8765');
+  await setSetting('helperKey', key.trim());
 }
 
 // ---------- Sitzung ----------
@@ -82,7 +88,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 30000):
       setSessionToken(null);
       expiredListeners.forEach((f) => f());
     }
-    if (res.status === 401 && body?.code === 'key') throw new HelperError('Der Helfer-Schlüssel stimmt nicht. Bitte unter Admin › Lokaler Helfer prüfen.', false, 401);
+    if (res.status === 401 && body?.code === 'key') throw new HelperError('Der Helfer-Schlüssel stimmt nicht. Bitte unter «Verbindung zum lokalen Helfer» den Schlüssel aus dem Helfer-Fenster eintragen.', false, 401);
     throw new HelperError(body?.error || `Der Helfer meldet einen Fehler (${res.status}).`, false, res.status);
   }
   return body as T;

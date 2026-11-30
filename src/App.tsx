@@ -172,7 +172,7 @@ export function App() {
   if (phase.kind === 'login')
     return (
       <>
-        <Login offline={phase.offline} firstRun={phase.firstRun} reason={phase.reason} onLogin={(a) => enter(a).catch(toastError)} onSetup={() => setPhase({ kind: 'setup' })} />
+        <Login offline={phase.offline} firstRun={phase.firstRun} reason={phase.reason} onLogin={(a) => enter(a).catch(toastError)} onSetup={() => setPhase({ kind: 'setup' })} onReconnect={() => toLogin()} />
         <Toasts />
       </>
     );

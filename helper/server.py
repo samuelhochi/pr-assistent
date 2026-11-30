@@ -49,10 +49,12 @@ STATIC_DIR = (HERE.parent / "dist").resolve()
 LOCK = threading.Lock()
 SITE_HOST = "grundrechtsinitiative.ch"
 
+PAGES_ORIGIN = "https://samuelhochi.github.io"
+
 DEFAULT_CONFIG = {
     "port": 8765,
     "helper_key": "",
-    "allowed_origins": ["http://127.0.0.1:8765", "http://localhost:8765"],
+    "allowed_origins": ["http://127.0.0.1:8765", "http://localhost:8765", "https://samuelhochi.github.io"],
     "gmail": {"address": "", "app_password": "", "sender_name": ""},
     "linkedin": {"access_token": "", "author_urn": "", "api_version": "202510"},
     "facebook": {"page_id": "", "page_access_token": ""},
@@ -92,8 +94,15 @@ def load_config() -> dict:
                 cfg[k].setdefault(kk, vv)
         else:
             cfg.setdefault(k, v)
+    changed = False
     if not cfg.get("helper_key"):
         cfg["helper_key"] = secrets.token_urlsafe(24)
+        changed = True
+    # Fassung auf GitHub Pages (Helfer-Schlüssel bleibt trotzdem nötig)
+    if PAGES_ORIGIN not in cfg.get("allowed_origins", []):
+        cfg["allowed_origins"] = [*cfg.get("allowed_origins", []), PAGES_ORIGIN]
+        changed = True
+    if changed:
         save_config(cfg)
     return cfg
 

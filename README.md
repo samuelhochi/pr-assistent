@@ -8,7 +8,7 @@ Lokal, offline nutzbar, **ohne automatische KI-Funktionen** – Gestaltung im St
 | Weg | Wofür | So geht's |
 | --- | --- | --- |
 | **Lokal mit Helfer** (empfohlen) | Alles inkl. Gmail, LinkedIn, Mediensuche | `helper\Helfer starten.bat` doppelklicken → Browser öffnet http://127.0.0.1:8765 |
-| **GitHub Pages** | Arbeiten ohne Installation; Versand nur mit laufendem Helfer | `https://IHR-NAME.github.io/REPO-NAME/` |
+| **GitHub Pages** | Gleiche App aus dem Internet; Helfer muss trotzdem laufen | https://samuelhochi.github.io/pr-assistent/ (Helfer-Schlüssel auf der Anmeldeseite eintragen) |
 
 ### Erster Start und Anmeldung (ein Computer, ein Benutzer)
 
@@ -82,7 +82,7 @@ Browser dürfen keine E-Mails versenden und keine fremden Feeds lesen. Das erled
    - **Gmail:** Zweistufige Bestätigung aktivieren → App-Passwort erstellen; in Gmail IMAP aktivieren (für Medienanfragen).
    - **LinkedIn:** Zugangstoken (`w_member_social`) und Personen-ID (`urn:li:person:…`).
    - **Facebook:** Seiten-ID und Seiten-Zugangstoken (Verbindungstest).
-4. **Für GitHub Pages:** die Pages-Adresse (z. B. `https://ihr-name.github.io`) unter «Freigegebene Herkünfte» ergänzen und den Helfer-Schlüssel unter *Admin › Zugangsdaten › Verbindung zum lokalen Helfer* eintragen. Wird die App vom Helfer selbst geöffnet, geschieht das automatisch.
+4. **Für GitHub Pages:** https://samuelhochi.github.io ist im Helfer bereits freigegeben. Auf der Anmeldeseite der Pages-Fassung unter «Verbindung zum lokalen Helfer» den Helfer-Schlüssel aus dem Helfer-Fenster eintragen. Wird die App vom Helfer selbst geöffnet (http://127.0.0.1:8765), geschieht das automatisch.
 
 `config.json`, `users.json` und `sent_log.json` sind in `.gitignore` und dürfen **nie** ins Repository.
 
