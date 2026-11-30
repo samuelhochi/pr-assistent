@@ -244,6 +244,15 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(len(l["folders"]["kontakte"]["files"]), 1)
         self.assertTrue(l["folders"]["bilder"]["exists"])
 
+    def test_folder_name_variants_found(self):
+        (self.root / "E-Mail-Versand-Liste").rename(self.root / "EMail_Versand_Liste")
+        self.assertEqual(server.source_dir("kontakte").name, "EMail_Versand_Liste")
+        self.assertEqual(len(server.list_sources()["folders"]["kontakte"]["files"]), 1)
+        (self.root / "EMail_Versand_Liste").rename(self.root / "e-mail versand liste")
+        self.assertEqual(server.source_dir("kontakte").name, "e-mail versand liste")
+        self.assertEqual(server.read_source("kontakte", "Liste.xlsx")[0], b"PK")
+        (self.root / "e-mail versand liste").rename(self.root / "E-Mail-Versand-Liste")
+
     def test_safe_name_blocks_traversal(self):
         for bad in ("../x.docx", "..", "a/b.png", "a\\b.png", "", ".hidden.png", "c:x.png"):
             with self.assertRaises(server.ApiError):
