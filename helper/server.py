@@ -555,7 +555,7 @@ def update_admin_config(patch: dict) -> dict:
 
 
 # ---------------------------------------------------------------- Quellenordner
-SOURCE_FOLDERS = {"grundpositionen": "Grundpositionen", "kontakte": "E-Mail-Versand-Liste", "bilder": "Bilder"}
+SOURCE_FOLDERS = {"grundpositionen": "Grundpositionen", "kontakte": "EMail_Versand_Liste", "bilder": "Bilder"}
 SOURCE_TYPES = {
     "grundpositionen": {".docx", ".pdf", ".txt", ".md"},
     "kontakte": {".xlsx", ".csv"},
@@ -570,10 +570,23 @@ def source_root() -> Path:
     return Path(custom).expanduser() if custom else (HERE.parent / "Quellenordner")
 
 
+def _fold(name: str) -> str:
+    """Vergleichsform eines Ordnernamens: ohne Gross-/Kleinschreibung, Bindestriche, Unterstriche, Leerzeichen."""
+    return re.sub(r"[^0-9a-z]", "", name.casefold())
+
+
 def source_dir(folder: str) -> Path:
+    """Unterordner im Quellenordner. Die Schreibweise ist frei (z. B. «EMail_Versand_Liste» oder «E-Mail-Versand-Liste»)."""
     if folder not in SOURCE_FOLDERS:
         raise ApiError("Unbekannter Quellenordner.", 404)
-    return source_root() / SOURCE_FOLDERS[folder]
+    root, wanted = source_root(), SOURCE_FOLDERS[folder]
+    if (root / wanted).is_dir():
+        return root / wanted
+    if root.is_dir():
+        for d in sorted(root.iterdir(), key=lambda x: x.name):
+            if d.is_dir() and _fold(d.name) == _fold(wanted):
+                return d
+    return root / wanted
 
 
 def safe_name(name: str) -> str:
@@ -586,8 +599,8 @@ def safe_name(name: str) -> str:
 def list_sources() -> dict:
     root = source_root()
     out = {}
-    for key, sub in SOURCE_FOLDERS.items():
-        d = root / sub
+    for key in SOURCE_FOLDERS:
+        d = source_dir(key)
         files = []
         if d.is_dir():
             for f in sorted(d.iterdir(), key=lambda x: x.name.lower()):
