@@ -17,6 +17,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from datetime import date, timedelta
 
 from playwright.sync_api import Page, expect, sync_playwright
 
@@ -26,6 +27,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "tests" / "e2e" / "artifacts"
 ART.mkdir(parents=True, exist_ok=True)
 PORT = 8799
+# Testanlass immer am 10. des nächsten Monats (unabhängig vom heutigen Datum)
+_NEXT = (__import__("datetime").date.today().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=10)
+EVENT_ISO, EVENT_CH, EVENT_ICS = _NEXT.isoformat(), _NEXT.strftime("%d.%m.%Y"), _NEXT.strftime("%Y%m%d")
 SETUP_PW = "Test-Einrichtung-77"  # nur für Tests; das produktive Einrichtungspasswort steht nur als Hash im Helfer
 OWN_PW = "Sicheres-Kennwort-2026"
 MASTER = ("Admin", "info@grundrechtsinitiative.ch")  # Einrichtungszugang
@@ -357,6 +361,36 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.locator("li.media-item", has_text="Wetter")).to_have_count(1)
     _(page)
 
+    @step("Mediensuche: «Suche in der Schweiz», bisherige Suchergebnisse einmalig gelöscht, manuelle bleiben")
+    def _(page):
+        page.goto(BASE + "/#/medien")
+        expect(page.get_by_text("Suche in der Schweiz", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Suche in der Schweiz starten")).to_be_visible()
+        page.screenshot(path=str(ART / "mediensuche-schweiz.png"))
+        # Zwei alte Treffer der früheren Suche (Bing/Google) einspielen und die einmalige Bereinigung erneut auslösen
+        page.evaluate("""() => new Promise((ok, ko) => {
+          const r = indexedDB.open('heimat-und-werte');
+          r.onerror = () => ko(r.error);
+          r.onsuccess = () => {
+            const tx = r.result.transaction('media', 'readwrite');
+            const now = new Date().toISOString();
+            for (const [id, origin, url] of [['alt-1', 'bing', 'https://www.spiegel.de/x'], ['alt-2', 'google', 'https://news.google.com/rss/articles/y']])
+              tx.objectStore('media').put({ id, createdAt: now, updatedAt: now, url, title: 'Alter Suchtreffer ' + id, source: 'alt', origin, query: 'EU', state: { leserbrief: 'offen', kommentar: 'offen' } });
+            tx.oncomplete = () => { r.result.close(); ok(); };
+            tx.onerror = () => ko(tx.error);
+          };
+        })""")
+        page.evaluate("() => localStorage.removeItem('hwa.mediensuche.zurueckgesetzt.2026-12-16')")
+        page.reload()
+        expect(page.locator(".toasts")).to_contain_text("2 bisherige Suchergebnisse gelöscht")
+        expect(page.get_by_text("Alter Suchtreffer")).to_have_count(0)
+        expect(page.get_by_text("Bundesrat verabschiedet Botschaft")).to_be_visible()
+        expect(page.get_by_text("Wetter im November")).to_be_visible()
+        # nur einmal je Computer
+        page.reload()
+        expect(page.get_by_text("Mediensuche zurückgesetzt")).to_have_count(0)
+    _(page)
+
     @step("Kontextmenü, Papierkorb, Rückgängig (Strg+Z), Wiederherstellen")
     def _(page):
         page.goto(BASE + "/#/kontakte")
@@ -460,14 +494,24 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.locator("article.prose")).to_contain_text("Gerichte prüfen")
     _(page)
 
-    @step("Strategie: Argumentation und Antworten auf wichtige Fragen")
+    @step("Strategie: eine Seite mit Argumentation und Antworten auf wichtige Fragen, ohne Untermenü")
     def _(page):
-        page.goto(BASE + "/#/strategie/argumentation")
-        page.get_by_role("button", name="Bearbeiten").click()
+        page.goto(BASE + "/#/dashboard")
+        side = page.locator(".sidebar")
+        expect(side.locator("a", has_text="Argumentation")).to_have_count(0)
+        expect(side.locator("a", has_text="Antworten auf wichtige Fragen")).to_have_count(0)
+        side.locator("a", has_text="Strategie").click()
+        expect(page.get_by_role("heading", name="Strategie", exact=True)).to_be_visible()
+        expect(side.locator("a[aria-current=page]")).to_have_text("Strategie")
+        arg = page.locator("#abschnitt-argumentation")
+        faq = page.locator("#abschnitt-fragen")
+        expect(arg.get_by_role("heading", name="Argumentation", exact=True)).to_be_visible()
+        expect(faq.get_by_role("heading", name="Antworten auf wichtige Fragen", exact=True)).to_be_visible()
+        arg.get_by_role("button", name="Bearbeiten").click()
         page.locator("#doc-body").fill("## Kernargument\n\nGrundrechte brauchen wirksamen Schutz.")
-        page.get_by_role("button", name="Speichern").click()
-        expect(page.locator("article.prose")).to_contain_text("wirksamen Schutz")
-        page.goto(BASE + "/#/strategie/fragen")
+        arg.get_by_role("button", name="Speichern").click()
+        expect(arg.locator("article.prose")).to_contain_text("wirksamen Schutz")
+        page.get_by_role("button", name="Antworten auf wichtige Fragen").click()
         for q, a in (("Warum braucht es die Initiative?", "Weil Einschränkungen gerichtlich überprüfbar sein sollen."), ("Wer steht dahinter?", "Ein überparteiliches Komitee.")):
             page.get_by_role("button", name="Frage hinzufügen").click()
             d = page.get_by_role("dialog")
@@ -480,6 +524,11 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.get_by_text("gerichtlich überprüfbar")).to_be_visible()
         page.get_by_role("button", name="Nach oben").nth(1).click()
         expect(page.locator(".faq summary strong").first).to_have_text("Wer steht dahinter?")
+        # alte Adressen führen weiterhin auf die gemeinsame Seite
+        page.goto(BASE + "/#/strategie/fragen")
+        expect(page.get_by_role("heading", name="Strategie", exact=True)).to_be_visible()
+        expect(page.locator("#abschnitt-fragen")).to_be_in_viewport()
+        page.screenshot(path=str(ART / "12-strategie.png"), full_page=True)
     _(page)
 
     @step("Grundrechtsinitiative: Aktualisieren mit Vorschau bzw. klarer Meldung, manuelle Pflege")
@@ -542,7 +591,7 @@ def run_main_flow(page: Page, tmp: Path):
         d = page.get_by_role("dialog")
         d.get_by_label("Veranstaltungsname").fill("Infoabend Bern")
         d.get_by_label("Veranstaltungsort").fill("Kornhaus, Bern")
-        d.get_by_label("Datum").fill("2026-12-10")
+        d.get_by_label("Datum").fill(EVENT_ISO)
         d.get_by_label("Uhrzeit").fill("25:00")
         d.get_by_role("button", name="Speichern").click()
         expect(d).to_contain_text("24 Stunden")
@@ -555,13 +604,13 @@ def run_main_flow(page: Page, tmp: Path):
         page.get_by_role("button", name="Nächster Monat").click()
         expect(page.locator(".cal-event")).to_contain_text("Infoabend Bern")
         page.get_by_role("tab", name="Veranstaltungen (1)").click()
-        expect(page.locator("table.data")).to_contain_text("10.12.2026")
+        expect(page.locator("table.data")).to_contain_text(EVENT_CH)
         with page.expect_download() as dl:
             page.get_by_role("button", name="Kalenderdatei (.ics)").click()
         ics = tmp / "tournee.ics"
         dl.value.save_as(ics)
         t = ics.read_text()
-        assert "SUMMARY:Infoabend Bern" in t and "DTSTART;TZID=Europe/Zurich:20261210T193000" in t, t
+        assert "SUMMARY:Infoabend Bern" in t and f"DTSTART;TZID=Europe/Zurich:{EVENT_ICS}T193000" in t, t
         page.get_by_role("tab", name="Veranstaltungspartner (1)").click()
         expect(page.locator("table.data")).to_contain_text("Hans Muster")
         page.get_by_role("tab", name="Kalender").click()
@@ -592,27 +641,27 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.locator("tr", has_text="Erklärvideo").get_by_role("img", name="4 von 5 Sternen")).to_be_visible()
     _(page)
 
-    @step("Bildgenerator: Designrichtlinie, Referenzbild, Auftrag, Galerie, Download")
+    @step("Bilddatenbank: nur Bilder, ohne Bildgenerator; hinzufügen, herunterladen, entfernen")
     def _(page):
         import base64
         png = tmp / "motiv.png"
         png.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
-        page.goto(BASE + "/#/bildgenerator")
-        page.get_by_role("tab", name="Designrichtlinie").click()
-        page.get_by_label("Verbindliche Designrichtlinie").fill("Stil: Bleistiftzeichnung, schwarz-weiss, ein roter Akzent.")
-        page.get_by_role("button", name="Speichern").click()
-        page.get_by_role("tab", name="Referenzbilder (0)").click()
+        page.goto(BASE + "/#/dashboard")
+        side = page.locator(".sidebar")
+        expect(side.locator("a", has_text="Bildgenerator")).to_have_count(0)
+        side.locator("a", has_text="Bilddatenbank").click()
+        expect(page.get_by_role("heading", name="Bilddatenbank", exact=True)).to_be_visible()
+        for gone in ("Bild erstellen", "Referenzbilder", "Designrichtlinie"):
+            expect(page.get_by_text(gone)).to_have_count(0)
+        expect(page.get_by_role("tab")).to_have_count(0)
+        expect(page.get_by_text("1 Bild(er)", exact=True)).to_be_visible()
         page.locator(".dropzone input[type=file]").set_input_files(str(png))
-        expect(page.get_by_role("tab", name="Referenzbilder (1)")).to_be_visible()
-        page.get_by_role("tab", name="Bild erstellen").click()
-        page.get_by_label("Motiv").fill("Helvetia schützt eine Familie")
-        box = page.locator(".prompt-box").first
-        expect(box).to_contain_text("Helvetia schützt eine Familie")
-        expect(box).to_contain_text("Bleistiftzeichnung")
-        expect(box).to_contain_text("1 Referenzbild")
-        page.locator(".dropzone input[type=file]").set_input_files(str(png))
-        expect(page.get_by_role("tab", name="Bilddatenbank (2)")).to_be_visible()
+        expect(page.locator(".toasts")).to_contain_text("in der Bilddatenbank gespeichert")
+        expect(page.get_by_text("2 Bild(er)", exact=True)).to_be_visible()
         assert (tmp / "Quellenordner" / "Bilder" / "motiv.png").exists(), "Bild nicht im Ordner «Bilder» gespeichert"
+        page.goto(BASE + "/#/bildgenerator")  # alte Adresse
+        expect(page.get_by_role("heading", name="Bilddatenbank", exact=True)).to_be_visible()
+        page.screenshot(path=str(ART / "13-bilddatenbank.png"), full_page=True)
         page.get_by_role("button", name="Bild motiv.png").click()
         with page.expect_download() as dl:
             page.get_by_role("dialog").get_by_role("link", name="Herunterladen").click()
@@ -621,12 +670,69 @@ def run_main_flow(page: Page, tmp: Path):
         page.get_by_role("dialog").get_by_role("button", name="Entfernen").last.click()
         expect(page.locator(".toasts")).to_contain_text("_Papierkorb")
         assert (tmp / "Quellenordner" / "Bilder" / "_Papierkorb" / "motiv.png").exists()
-        expect(page.get_by_role("tab", name="Bilddatenbank (1)")).to_be_visible()
+        expect(page.get_by_text("1 Bild(er)", exact=True)).to_be_visible()
         # LinkedIn: Bild aus der Bilddatenbank wählen
         page.goto(BASE + "/#/linkedin?neu=1")
         page.get_by_role("button", name="Aus der Bilddatenbank wählen").click()
         page.get_by_role("dialog").get_by_role("button", name="Bild logo.png").click()
         expect(page.get_by_role("img", name="Gewähltes Bild für den LinkedIn-Beitrag").first).to_be_visible()
+    _(page)
+
+    @step("News-E-Mail-Planer direkt auf «News-E-Mail»: planen, Erinnerung, Entwurf erstellen, Rhythmus, Kalenderdatei")
+    def _(page):
+        soon = date.today() + timedelta(days=2)
+        page.goto(BASE + "/#/dashboard")
+        side = page.locator(".sidebar")
+        expect(side.locator("a", has_text="Planer")).to_have_count(0)  # kein Untermenü
+        side.locator("a", has_text="News-E-Mail").first.click()
+        expect(page.get_by_role("heading", name="News-E-Mail-Planer")).to_be_visible()
+        expect(page.get_by_role("heading", name="Entwürfe", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Versand planen").click()
+        page.locator("#np-d").fill(soon.isoformat())
+        expect(page.locator("#np-due")).to_have_value((soon - timedelta(days=2)).isoformat())
+        page.locator("#np-t").fill("07:30")
+        page.locator("#np-topic").fill("Planer-Test Grundrechte")
+        page.get_by_role("group", name="Grundpositionen").locator("button").first.click()
+        page.get_by_role("group", name="Zielgruppe").get_by_role("button", name="Politik (alle)").click()
+        expect(page.get_by_text("2 aktive Adressen")).to_be_visible()
+        page.locator("#np-occ").fill("Test-Anlass")
+        page.get_by_role("button", name="Speichern", exact=True).click()
+        expect(page.locator(".toasts")).to_contain_text("Versand geplant")
+        row = page.locator("#abschnitt-planer tr", has_text="Planer-Test Grundrechte")
+        expect(row).to_contain_text(soon.strftime("%d.%m.%Y"))
+        expect(row).to_contain_text("07:30")
+        expect(row).to_contain_text("2 Adr.")
+        expect(row).to_contain_text("Geplant")
+        expect(row.locator(".badge", has_text="Noch kein Entwurf")).to_be_visible()
+        page.screenshot(path=str(ART / "planer-01.png"), full_page=True)
+        # Entwurf aus dem Plan: Thema, Grundposition und Empfänger übernommen
+        row.get_by_role("button", name="Erstellen").click()
+        expect(page.locator("#ed-title")).to_have_value("Planer-Test Grundrechte")
+        expect(page.get_by_text("2 Kontakte gewählt")).to_be_visible()
+        page.go_back()
+        row = page.locator("#abschnitt-planer tr", has_text="Planer-Test Grundrechte")
+        expect(row).to_contain_text("In Arbeit")
+        expect(row.get_by_role("link", name="Öffnen")).to_be_visible()
+        # Rhythmus: alle 2 Wochen über 6 Wochen = 4 Termine
+        start = date.today() + timedelta(days=20)
+        page.get_by_role("button", name="Rhythmus anlegen").click()
+        page.locator("#sr-s").fill(start.isoformat())
+        page.locator("#sr-i").select_option("2wochen")
+        page.locator("#sr-u").fill((start + timedelta(days=42)).isoformat())
+        page.get_by_role("button", name="4 Versände anlegen").click()
+        expect(page.locator(".toasts")).to_contain_text("4 Versände geplant")
+        expect(page.locator("#abschnitt-planer tr", has_text="Thema offen")).to_have_count(4)
+        # Kalenderdatei
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Kalender (.ics)").click()
+        ics = Path(dl.value.path()).read_text(encoding="utf-8")
+        assert ics.count("BEGIN:VEVENT") == 5, ics
+        assert "TZID=Europe/Zurich" in ics and "Planer-Test Grundrechte" in ics
+        # Übersicht
+        page.goto(BASE + "/#/dashboard")
+        card = page.locator("a.kpi", has_text="Nächste News-E-Mail")
+        expect(card).to_contain_text(soon.strftime("%d.%m.%Y"))
+        page.screenshot(path=str(ART / "planer-02-uebersicht.png"), full_page=True)
     _(page)
 
     @step("E-Mail-Signatur mit Logo, automatisch im E-Mail-Entwurf")
@@ -683,6 +789,78 @@ def run_main_flow(page: Page, tmp: Path):
         login(page, "Eva Beispiel", USER[1], "Blauer-Himmel-2026")
         expect(page.get_by_role("heading", name="Guten Tag, Eva")).to_be_visible()
         page.screenshot(path=str(ART / "09-dashboard-voll.png"), full_page=True)
+    _(page)
+
+    @step("Social-Media-Accounts unter Daten: 7 Plattformen, Passwort-Tresor nur mit Login-Passwort, verschlüsselt gespeichert")
+    def _(page):
+        NEW_PW = "Blauer-Himmel-2026"
+        page.locator(".sidebar").get_by_role("link", name="Social-Media-Accounts").click()
+        expect(page.get_by_role("heading", name="Social-Media-Accounts", exact=True)).to_be_visible()
+        for name in ("LinkedIn", "Instagram", "Facebook", "TikTok", "X", "Telegram", "WhatsApp"):
+            expect(page.locator("tbody tr", has=page.get_by_text(name, exact=True)).first).to_contain_text("Noch nicht erfasst")
+        # Beim Login geöffnet (Schlüssel nach dem Passwortwechsel mit dem neuen Passwort neu verschlüsselt)
+        expect(page.locator(".alert", has_text="Passwort-Tresor geöffnet")).to_be_visible()
+        page.get_by_role("button", name="Sperren").click()
+        expect(page.locator(".alert", has_text="Passwort-Tresor gesperrt")).to_be_visible()
+        page.get_by_label("Login-Passwort").fill(OWN_PW)  # altes Passwort
+        page.get_by_role("button", name="Tresor öffnen").click()
+        expect(page.get_by_role("alert")).to_contain_text("Das Passwort ist falsch")
+        page.get_by_label("Login-Passwort").fill(NEW_PW)
+        page.get_by_role("button", name="Tresor öffnen").click()
+        expect(page.locator(".alert", has_text="Passwort-Tresor geöffnet")).to_be_visible()
+        # Instagram erfassen
+        page.get_by_role("button", name="Instagram erfassen").click()
+        d = page.get_by_role("dialog")
+        d.get_by_label("Name des Accounts").fill("Grundrechtsinitiative")
+        d.get_by_label("Benutzername / Handle").fill("@grundrechte_test")
+        d.get_by_label("Profil-Link").fill("https://www.instagram.com/grundrechte_test")
+        d.get_by_label("Login", exact=True).fill("social@example.ch")
+        d.get_by_label("Passwort", exact=True).fill("Insta-Test-Pass-91")
+        d.get_by_label("Zwei-Faktor-Anmeldung").select_option("app")
+        d.get_by_label("Wiederherstellungscodes").fill("1111-2222 3333-4444")
+        d.get_by_role("button", name="Speichern").click()
+        expect(page.locator(".toasts")).to_contain_text("Account erfasst")
+        row = page.locator("tbody tr", has_text="@grundrechte_test")
+        expect(row).to_contain_text("social@example.ch")
+        expect(row).to_contain_text("Authenticator-App")
+        expect(row).not_to_contain_text("Insta-Test-Pass-91")
+        row.get_by_role("button", name="Passwort Grundrechtsinitiative anzeigen").click()
+        expect(row).to_contain_text("Insta-Test-Pass-91")
+        # In der Datenbank nur verschlüsselt
+        raw = page.evaluate("""() => new Promise((ok, ko) => {
+          const r = indexedDB.open('heimat-und-werte');
+          r.onsuccess = () => {
+            const tx = r.result.transaction(['socialAccounts', 'vaultMembers', 'vaultLocal', 'changelog'], 'readonly');
+            const out = {};
+            let n = 0;
+            for (const s of ['socialAccounts', 'vaultMembers', 'vaultLocal', 'changelog']) {
+              const q = tx.objectStore(s).getAll();
+              q.onsuccess = () => { out[s] = q.result; if (++n === 4) { r.result.close(); ok(JSON.stringify(out)); } };
+            }
+          };
+          r.onerror = () => ko(r.error);
+        })""")
+        for secret in ("Insta-Test-Pass-91", "1111-2222", NEW_PW, OWN_PW):
+            assert secret not in raw, f"Klartext in der Datenbank: {secret}"
+        data = json.loads(raw)
+        acc = data["socialAccounts"][0]
+        assert set(acc["password"]) == {"kid", "iv", "ct"} and set(acc["recovery"]) == {"kid", "iv", "ct"}, acc
+        assert len(data["vaultMembers"]) == 1 and len(data["vaultMembers"][0]["keys"]) == 1
+        # Gesperrt: kein Anzeigen, Passwort im Dialog nicht bearbeitbar; nach Neuladen wieder gesperrt
+        page.get_by_role("button", name="Sperren").click()
+        expect(row).to_contain_text("gesperrt")
+        expect(row).not_to_contain_text("Insta-Test-Pass-91")
+        page.reload()
+        expect(page.locator(".alert", has_text="Passwort-Tresor gesperrt")).to_be_visible()
+        row.get_by_role("button", name="Grundrechtsinitiative bearbeiten").click()
+        expect(page.get_by_role("dialog").get_by_label("Passwort", exact=True)).to_be_disabled()
+        page.get_by_role("dialog").get_by_role("button", name="Abbrechen").click()
+        page.get_by_label("Login-Passwort").fill(NEW_PW)
+        page.get_by_role("button", name="Tresor öffnen").click()
+        expect(page.locator(".alert", has_text="Passwort-Tresor geöffnet")).to_be_visible()
+        row.get_by_role("button", name="Passwort Grundrechtsinitiative anzeigen").click()
+        expect(row).to_contain_text("Insta-Test-Pass-91")
+        page.screenshot(path=str(ART / "social-media-accounts.png"), full_page=True)
     _(page)
 
     @step("Datensicherung erstellen und wiederherstellen")
