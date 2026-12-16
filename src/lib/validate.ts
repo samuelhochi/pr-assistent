@@ -87,9 +87,22 @@ export function checkRecord(store: string, r: unknown): string | null {
       return typeof o.name === 'string' && typeof o.date === 'string' ? null : 'Name oder Datum fehlt';
     case 'partners':
       return typeof o.organisation === 'string' ? null : 'Organisation fehlt';
+    case 'newsPlans':
+      return typeof o.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.date) && typeof o.status === 'string' ? null : 'Datum oder Status fehlt';
+    case 'socialAccounts':
+      return typeof o.platform === 'string' && typeof o.name === 'string' && sealedOk(o.password) && sealedOk(o.recovery) ? null : 'Plattform, Name oder verschlüsselte Felder ungültig';
+    case 'vaultMembers':
+      return typeof o.name === 'string' && !!o.pub && typeof o.pub === 'object' && !!o.keys && typeof o.keys === 'object' ? null : 'Tresor-Mitglied ungültig';
     case 'ideas':
       return typeof o.title === 'string' && typeof o.rating === 'string' ? null : 'Titel oder Bewertung fehlt';
     default:
       return null;
   }
+}
+
+/** Verschlüsseltes Feld: leer oder {kid, iv, ct} – Klartext wird nie akzeptiert. */
+function sealedOk(v: unknown) {
+  if (v === null || v === undefined) return true;
+  const s = v as Record<string, unknown>;
+  return typeof v === 'object' && typeof s.kid === 'string' && typeof s.iv === 'string' && typeof s.ct === 'string';
 }

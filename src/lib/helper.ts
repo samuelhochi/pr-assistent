@@ -124,6 +124,7 @@ export async function setupAccount(name: string, email: string, password: string
 }
 export const updateProfile = (name: string, email: string) => post<{ user: Account }>('/api/profile', { name, email }).then((r) => r.user);
 export const me = () => call<{ user: Account }>('/api/me', {}, 5000).then((r) => r.user);
+export const verifyPassword = (password: string) => post<{ ok: boolean }>('/api/verify-password', { password });
 export const changePassword = (old: string, next: string) => post<{ user: Account }>('/api/password', { old, new: next }).then((r) => r.user);
 export async function logout() {
   try {
@@ -151,6 +152,7 @@ export interface FeedItem {
   publishedAt: string | null;
   snippet: string;
   origin: 'bing' | 'google';
+  sourceUrl?: string | null;
 }
 export const feeds = (q: string) => call<{ items: FeedItem[]; errors: string[] }>(`/api/feeds?q=${encodeURIComponent(q)}`, {}, 25000);
 

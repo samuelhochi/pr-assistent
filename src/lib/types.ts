@@ -49,8 +49,8 @@ export const AREA_LABEL: Record<Area, string> = {
   medienanfragen: 'Medienanfragen',
   tournee: 'Schweizer Tournee',
   innovation: 'Innovation',
-  bildgenerator: 'Bildgenerator',
-  daten: 'Daten (Artikel, Kontakte, Statistik)',
+  bildgenerator: 'Bilddatenbank',
+  daten: 'Daten (Grundpositionen, Kontakte, Social-Media-Accounts, Statistik)',
 };
 
 export interface Article extends BaseRecord {
@@ -184,6 +184,93 @@ export interface TourEvent extends BaseRecord {
 }
 export const EVENT_STATUS_LABEL: Record<TourEvent['status'], string> = { geplant: 'Geplant', bestaetigt: 'Bestätigt', durchgefuehrt: 'Durchgeführt', abgesagt: 'Abgesagt' };
 
+/** News-E-Mail-Planer: ein geplanter Versand. */
+export type PlanStatus = 'idee' | 'geplant' | 'in_arbeit' | 'bereit' | 'versendet' | 'verschoben' | 'abgesagt';
+export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
+  idee: 'Idee',
+  geplant: 'Geplant',
+  in_arbeit: 'In Arbeit',
+  bereit: 'Bereit',
+  versendet: 'Versendet',
+  verschoben: 'Verschoben',
+  abgesagt: 'Abgesagt',
+};
+// ---------- Social-Media-Accounts (mit Passwort-Tresor) ----------
+export type SocialPlatform = 'linkedin' | 'instagram' | 'facebook' | 'tiktok' | 'x' | 'telegram' | 'whatsapp';
+export const SOCIAL_PLATFORMS: { id: SocialPlatform; label: string; login: string }[] = [
+  { id: 'linkedin', label: 'LinkedIn', login: 'E-Mail-Adresse' },
+  { id: 'instagram', label: 'Instagram', login: 'Benutzername, E-Mail oder Telefon' },
+  { id: 'facebook', label: 'Facebook', login: 'E-Mail-Adresse oder Telefon' },
+  { id: 'tiktok', label: 'TikTok', login: 'E-Mail, Telefon oder Benutzername' },
+  { id: 'x', label: 'X', login: 'Benutzername, E-Mail oder Telefon' },
+  { id: 'telegram', label: 'Telegram', login: 'Telefonnummer' },
+  { id: 'whatsapp', label: 'WhatsApp', login: 'Telefonnummer' },
+];
+export type TwoFactor = '' | 'keine' | 'app' | 'sms' | 'email' | 'schluessel';
+export const TWO_FACTOR_LABEL: Record<TwoFactor, string> = { '': 'Unbekannt', keine: 'Keine', app: 'Authenticator-App', sms: 'SMS', email: 'E-Mail', schluessel: 'Sicherheitsschlüssel / Passkey' };
+export type AccountStatus = 'aktiv' | 'geplant' | 'inaktiv';
+export const ACCOUNT_STATUS_LABEL: Record<AccountStatus, string> = { aktiv: 'Aktiv', geplant: 'Geplant', inaktiv: 'Inaktiv' };
+/** Mit dem Tresor-Schlüssel verschlüsselter Inhalt (AES-256-GCM). */
+export interface SealedValue {
+  kid: string;
+  iv: string;
+  ct: string;
+}
+export interface SocialAccount extends BaseRecord {
+  platform: SocialPlatform;
+  /** Anzeigename des Kontos bzw. der Seite/Gruppe/des Kanals */
+  name: string;
+  handle: string;
+  url: string;
+  /** Login: E-Mail, Benutzername oder Telefonnummer */
+  login: string;
+  password: SealedValue | null;
+  passwordChangedAt?: string | null;
+  twoFactor: TwoFactor;
+  /** Wohin der zweite Faktor geht (Telefon, E-Mail, App/Gerät) */
+  twoFactorTarget: string;
+  /** Wiederherstellungscodes, verschlüsselt */
+  recovery: SealedValue | null;
+  recoveryContact: string;
+  owner: string;
+  status: AccountStatus;
+  notes: string;
+}
+/** Mitglied des Passwort-Tresors: öffentlicher Schlüssel + für dieses Mitglied verschlüsselte Tresor-Schlüssel. id = Benutzer-ID. */
+export interface VaultMember extends BaseRecord {
+  name: string;
+  pub: JsonWebKey;
+  keys: Record<string, { epk: JsonWebKey; iv: string; ct: string; by: string; at: string }>;
+}
+
+export interface NewsPlan extends BaseRecord {
+  /** Versanddatum JJJJ-MM-TT */
+  date: string;
+  /** Uhrzeit HH:MM (24 h) */
+  time: string;
+  /** Themenschwerpunkt */
+  topic: string;
+  /** Grundpositionen als Textgrundlage */
+  articleIds: string[];
+  /** Zielgruppen: Gruppen der Versandliste; ein Blattname (z. B. «Medien») steht für alle Gruppen dieses Blatts */
+  groups: string[];
+  /** Anlass / Bezug (frei) */
+  occasion: string;
+  /** Verknüpfter Tournee-Termin */
+  eventId?: string | null;
+  /** Verantwortliche Person (Name) */
+  owner: string;
+  /** Frist für den fertigen Entwurf JJJJ-MM-TT */
+  draftDue: string;
+  status: PlanStatus;
+  /** Verknüpfter News-E-Mail-Entwurf */
+  draftId?: string | null;
+  notes: string;
+  /** Tatsächlicher Versand (aus dem Entwurf übernommen) */
+  sentAt?: string | null;
+  sentCount?: number | null;
+}
+
 export type IdeaRating = 'offen' | 'weiterverfolgen' | 'verwerfen';
 export const IDEA_RATING_LABEL: Record<IdeaRating, string> = { offen: 'Offen', weiterverfolgen: 'Weiterverfolgen', verwerfen: 'Verwerfen' };
 
@@ -273,7 +360,7 @@ export interface RestorePoint {
 }
 
 /** Tabellen, die zwischen Geräten synchronisiert werden. */
-export const SYNC_STORES = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas'] as const;
+export const SYNC_STORES = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas', 'newsPlans', 'socialAccounts', 'vaultMembers'] as const;
 export type SyncStore = (typeof SYNC_STORES)[number];
 
 export interface Dataset {
@@ -289,6 +376,9 @@ export interface Dataset {
   events: TourEvent[];
   partners: Partner[];
   ideas: Idea[];
+  newsPlans: NewsPlan[];
+  socialAccounts: SocialAccount[];
+  vaultMembers: VaultMember[];
   changelog: ChangeEntry[];
   settings: Setting[];
   syncHistory: SyncEntry[];

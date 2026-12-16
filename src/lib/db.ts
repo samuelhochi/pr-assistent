@@ -2,7 +2,7 @@
 // Bewusst schlanke Eigenimplementierung mit Dexie-ähnlicher API (siehe README, Abschnitt «Technik»).
 
 export const DB_NAME = 'heimat-und-werte';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 export const STORES = [
   'users',
@@ -22,6 +22,11 @@ export const STORES = [
   'events',
   'partners',
   'ideas',
+  'newsPlans',
+  'socialAccounts',
+  'vaultMembers',
+  /** nur auf diesem Computer: eigener privater Tresor-Schlüssel (verschlüsselt), nie synchronisiert oder gesichert */
+  'vaultLocal',
 ] as const;
 export type StoreName = (typeof STORES)[number];
 
@@ -69,6 +74,16 @@ const MIGRATIONS: Record<number, (db: IDBDatabase, tx: IDBTransaction) => void> 
     mk('events', [{ name: 'date', keyPath: 'date' }]);
     mk('partners');
     mk('ideas');
+  },
+  // Version 3: News-E-Mail-Planer. Bestehende Daten bleiben unverändert.
+  3: (db) => {
+    if (db.objectStoreNames.contains('newsPlans')) return;
+    const os = db.createObjectStore('newsPlans', { keyPath: 'id' });
+    os.createIndex('date', 'date', { unique: false });
+  },
+  // Version 4: Social-Media-Accounts und Passwort-Tresor. Bestehende Daten bleiben unverändert.
+  4: (db) => {
+    for (const s of ['socialAccounts', 'vaultMembers', 'vaultLocal'] as const) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
   },
 };
 const STORES_V1 = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'changelog', 'settings', 'syncHistory', 'conflicts', 'restorePoints'] as const;

@@ -74,7 +74,7 @@ export async function readArchive(file: Blob): Promise<ArchiveContent> {
   if (manifest.app !== 'heimat-und-werte-assistent') throw new Error('Die Datei gehört zu einer anderen Anwendung.');
   if (manifest.schemaVersion > SCHEMA_VERSION) throw new Error(`Die Datei stammt aus einer neueren Programmversion (Schema ${manifest.schemaVersion}). Bitte zuerst die App aktualisieren.`);
   const warnings: string[] = [];
-  const clean: Dataset = { users: [], articles: [], contacts: [], media: [], drafts: [], files: [], documents: [], faqs: [], mediaRequests: [], events: [], partners: [], ideas: [], changelog: [], settings: [], syncHistory: [] };
+  const clean: Dataset = { users: [], articles: [], contacts: [], media: [], drafts: [], files: [], documents: [], faqs: [], mediaRequests: [], events: [], partners: [], ideas: [], newsPlans: [], socialAccounts: [], vaultMembers: [], changelog: [], settings: [], syncHistory: [] };
   for (const key of Object.keys(clean) as (keyof Dataset)[]) {
     const arr = (data as unknown as Record<string, unknown[]>)[key];
     if (arr === undefined) continue;
@@ -123,6 +123,9 @@ export async function restoreBackup(content: ArchiveContent) {
     events: content.data.events,
     partners: content.data.partners,
     ideas: content.data.ideas,
+    newsPlans: content.data.newsPlans,
+    socialAccounts: content.data.socialAccounts,
+    vaultMembers: content.data.vaultMembers,
     changelog,
     syncHistory: [...currentHistory, ...content.data.syncHistory.filter((h) => !currentHistory.some((c) => c.id === h.id))],
     conflicts: [],
