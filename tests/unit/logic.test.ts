@@ -312,3 +312,113 @@ test('Sätze aus Grundpositionen: Überschriften, Nummern-Präfixe und Quellenan
   assert.ok(s.some((x) => x.startsWith('Die Grundrechte müssen auch gegenüber Bundesgesetzen')));
   assert.ok(!s.some((x) => /Quelle|https|^#|Unsere Positionen$/.test(x)));
 });
+
+// ---------- News-E-Mail-Planer ----------
+import { addDays, defaultDue, groupOptions, planAlerts, plansToIcs, recipientsFor, seriesDates, statusFromDraft } from '../../src/lib/newsplan';
+import type { Contact as C2, Draft as D2, NewsPlan } from '../../src/lib/types';
+
+const plan = (o: Partial<NewsPlan> = {}): NewsPlan => ({ id: 'p1', createdAt: '', updatedAt: '', date: '2027-01-12', time: '08:00', topic: 'Art. 190', articleIds: [], groups: [], occasion: '', eventId: null, owner: 'Eva', draftDue: '2027-01-10', status: 'geplant', notes: '', ...o });
+
+test('Planer: Rhythmus alle 2 Wochen, monatlich ohne Überlauf, Frist 2 Tage vorher', () => {
+  assert.deepEqual(seriesDates('2027-01-05', '2wochen', '2027-02-16'), ['2027-01-05', '2027-01-19', '2027-02-02', '2027-02-16']);
+  assert.deepEqual(seriesDates('2027-01-31', 'monat', '2027-04-30'), ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  assert.equal(seriesDates('2027-01-01', 'woche', '2030-01-01').length, 104);
+  assert.equal(defaultDue('2027-03-01'), '2027-02-27');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});
+
+test('Planer: Erinnerungen für verpassten Versand, abgelaufene Entwurfsfrist und fehlenden Entwurf', () => {
+  assert.deepEqual(planAlerts(plan(), '2027-01-13').map((a) => a.kind), ['ueberfaellig']);
+  assert.deepEqual(planAlerts(plan(), '2027-01-11').map((a) => a.kind), ['entwurf_faellig', 'ohne_entwurf']);
+  assert.deepEqual(planAlerts(plan({ status: 'bereit', draftId: 'd1' }), '2027-01-11'), []);
+  assert.deepEqual(planAlerts(plan({ status: 'versendet' }), '2027-02-01'), []);
+  assert.deepEqual(planAlerts(plan({ status: 'verschoben' }), '2027-02-01'), []);
+  assert.deepEqual(planAlerts(plan(), '2027-01-01'), []);
+});
+
+test('Planer: Status aus dem Entwurf (bereit, versendet mit Anzahl Empfänger)', () => {
+  const d = { id: 'd1', status: 'gesendet', sentAt: '2027-01-12T07:01:00.000Z', sentTo: ['a@x.ch', 'b@x.ch'], recipientIds: ['1', '2'] } as unknown as D2;
+  assert.deepEqual(statusFromDraft(plan({ draftId: 'd1', status: 'bereit' }), d), { status: 'versendet', sentAt: '2027-01-12T07:01:00.000Z', sentCount: 2 });
+  assert.equal(statusFromDraft(plan({ status: 'versendet' }), d), null);
+  assert.deepEqual(statusFromDraft(plan({ status: 'in_arbeit' }), { ...d, status: 'bereit' } as D2), { status: 'bereit' });
+  assert.equal(statusFromDraft(plan(), undefined), null);
+});
+
+test('Planer: Zielgruppen aus der Versandliste (ganze Blätter, Gruppen, ohne Doppel und Inaktive)', () => {
+  const c = (email: string, group: string, active = true) => ({ id: email, email, group, active, name: email }) as unknown as C2;
+  const list = [c('a@x.ch', 'Medien – Redaktion'), c('b@x.ch', 'Medien – Radio'), c('A@x.ch', 'Politik – Partei'), c('d@x.ch', 'Politik – Partei', false), c('e@x.ch', 'Verteiler')];
+  assert.deepEqual(recipientsFor(list, ['Medien']).map((x) => x.email), ['a@x.ch', 'b@x.ch']);
+  assert.deepEqual(recipientsFor(list, ['Medien', 'Politik – Partei']).map((x) => x.email), ['a@x.ch', 'b@x.ch']);
+  assert.deepEqual(recipientsFor(list, ['Verteiler']).map((x) => x.email), ['e@x.ch']);
+  assert.deepEqual(groupOptions(list).map((o) => o.label), ['Medien (alle)', 'Politik (alle)', 'Medien – Radio', 'Medien – Redaktion', 'Politik – Partei', 'Verteiler']);
+});
+
+test('Planer: Kalenderdatei mit Zeitzone Zürich', () => {
+  const ics = plansToIcs([plan({ topic: 'Grundrechte, Teil 1' })]);
+  assert.ok(ics.includes('DTSTART;TZID=Europe/Zurich:20270112T080000'));
+  assert.ok(ics.includes('SUMMARY:News-E-Mail: Grundrechte\\, Teil 1'));
+  assert.ok(ics.includes('Entwurf bis: 10.01.2027'));
+});
+
+// ---------- Mediensuche: Suche in der Schweiz ----------
+import { SWISS_MEDIA, swissMediumOf } from '../../src/lib/swissmedia';
+
+test('Suche in der Schweiz: nur Schweizer Medien mit Leserbrief- oder Kommentarmöglichkeit', () => {
+  assert.equal(swissMediumOf({ url: 'https://www.nzz.ch/schweiz/a' })?.name, 'Neue Zürcher Zeitung');
+  assert.equal(swissMediumOf({ url: 'https://epaper.tagesanzeiger.ch/x' })?.name, 'Tages-Anzeiger');
+  // Google News: Umleitungsadresse, erkannt über Quellen-Adresse oder Quellenname
+  assert.equal(swissMediumOf({ url: 'https://news.google.com/rss/articles/abc', sourceUrl: 'https://www.luzernerzeitung.ch' })?.name, 'Luzerner Zeitung');
+  assert.equal(swissMediumOf({ url: 'https://news.google.com/rss/articles/abc', source: 'NZZ am Sonntag' })?.name, 'Neue Zürcher Zeitung');
+  assert.equal(swissMediumOf({ url: 'https://news.google.com/x', source: 'La Liberté' })?.name, 'La Liberté');
+  // ausländische und nicht passende Quellen
+  assert.equal(swissMediumOf({ url: 'https://www.spiegel.de/a', source: 'DER SPIEGEL' }), null);
+  assert.equal(swissMediumOf({ url: 'https://www.admin.ch/gov/de/start.html', source: 'admin.ch' }), null);
+  assert.equal(swissMediumOf({ url: 'https://nzz.ch.example.com/a' }), null);
+  assert.equal(swissMediumOf({ url: 'https://news.google.com/x', source: 'Neue Zürcher' }), null);
+  const domains = SWISS_MEDIA.flatMap((m) => m.domains);
+  assert.equal(new Set(domains).size, domains.length, 'doppelte Domain');
+});
+
+// ---------- Passwort-Tresor (Social-Media-Accounts) ----------
+import { b64 as vb64, deriveKek, newDataKey, newKeyPair, newKid, randomBytes, seal as vSeal, unseal, unwrapDataKey, unwrapPrivate, wrapDataKey, wrapPrivate } from '../../src/lib/vaultcrypto';
+
+test('Tresor: Login-Passwort öffnet den eigenen Schlüssel, falsches nicht', async () => {
+  const salt = vb64(randomBytes(16));
+  const kp = await newKeyPair();
+  const w = await wrapPrivate(kp.priv, await deriveKek('Mein-Login-Passwort-1', salt));
+  assert.ok(!JSON.stringify(w).includes('Mein-Login'));
+  const priv = await unwrapPrivate(w, await deriveKek('Mein-Login-Passwort-1', salt));
+  assert.equal(priv.type, 'private');
+  await assert.rejects(async () => unwrapPrivate(w, await deriveKek('Mein-Login-Passwort-2', salt)));
+});
+
+test('Tresor: Passwort verschlüsselt, Freigabe an zweites Mitglied, Fremde ohne Zugriff, Manipulation erkannt', async () => {
+  const eva = await newKeyPair();
+  const max = await newKeyPair();
+  const fremd = await newKeyPair();
+  const dk = await newDataKey();
+  const kid = newKid();
+  const sealed = await vSeal(dk, kid, 'Insta-Geheim!42');
+  assert.ok(!JSON.stringify(sealed).includes('Geheim'));
+  assert.equal(sealed.kid, kid);
+  // Eva hat den Schlüssel, gibt ihn für Max frei
+  const forEva = await wrapDataKey(dk, eva.pub);
+  const evaDk = await unwrapDataKey(forEva, eva.priv);
+  const forMax = await wrapDataKey(evaDk, max.pub);
+  assert.equal(await unseal(await unwrapDataKey(forMax, max.priv), sealed), 'Insta-Geheim!42');
+  // Eine dritte Person kann die Freigabe für Max nicht öffnen
+  await assert.rejects(() => unwrapDataKey(forMax, fremd.priv));
+  // Verändertes Chiffrat wird abgelehnt (AES-GCM)
+  const ct = Uint8Array.from(atob(sealed.ct), (c) => c.charCodeAt(0));
+  ct[0] ^= 1;
+  await assert.rejects(() => unseal(dk, { ...sealed, ct: vb64(ct) }));
+  // Jede Verschlüsselung hat einen neuen Zufallswert
+  assert.notEqual((await vSeal(dk, kid, 'x')).iv, (await vSeal(dk, kid, 'x')).iv);
+});
+
+test('Tresor: Klartext-Passwort wird bei Synchronisation/Wiederherstellung abgelehnt', () => {
+  const base = { id: ID(7), createdAt: T0, updatedAt: T0, platform: 'instagram', name: 'GRI' };
+  assert.equal(checkRecord('socialAccounts', { ...base, password: null, recovery: null }), null);
+  assert.equal(checkRecord('socialAccounts', { ...base, password: { kid: 'k', iv: 'i', ct: 'c' }, recovery: null }), null);
+  assert.notEqual(checkRecord('socialAccounts', { ...base, password: 'Klartext123', recovery: null }), null);
+});
