@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { LuLock, LuPlug } from 'react-icons/lu';
 import { Field } from '../components/ui';
 import * as helper from '../lib/helper';
+import { rewrapLocal } from '../lib/vault';
 
 /** Anmeldung: Name, E-Mail-Adresse und Passwort müssen übereinstimmen (Prüfung im lokalen Helfer).
  *  Beim ersten Öffnen auf einem Computer: Einrichtungszugang, danach persönliches Konto anlegen. */
-export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect }: { onLogin: (a: helper.Account) => void; onSetup: () => void; offline: boolean; firstRun: boolean; reason?: string | null; onReconnect?: () => void }) {
+export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect }: { onLogin: (a: helper.Account, password: string) => void; onSetup: () => void; offline: boolean; firstRun: boolean; reason?: string | null; onReconnect?: () => void }) {
   const [f, setF] = useState({ name: '', email: '', password: '' });
   const remote = !helper.servedByHelper();
   const [conn, setConn] = useState({ url: 'http://127.0.0.1:8765', key: '', open: false, msg: '' });
@@ -32,7 +33,7 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect
     try {
       const r = await helper.login(f.name.trim(), f.email.trim(), f.password);
       if (r === 'setup') onSetup();
-      else onLogin(r);
+      else onLogin(r, f.password);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setF((x) => ({ ...x, password: '' }));
@@ -119,7 +120,7 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect
 }
 
 /** Nach dem Einrichtungszugang: persönliches Konto für diesen Computer anlegen. */
-export function SetupAccount({ onDone, onCancel }: { onDone: (a: helper.Account) => void; onCancel: () => void }) {
+export function SetupAccount({ onDone, onCancel }: { onDone: (a: helper.Account, password: string) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: '', email: '', next: '', repeat: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,7 +130,7 @@ export function SetupAccount({ onDone, onCancel }: { onDone: (a: helper.Account)
     setBusy(true);
     setErr(null);
     try {
-      onDone(await helper.setupAccount(f.name.trim(), f.email.trim(), f.next));
+      onDone(await helper.setupAccount(f.name.trim(), f.email.trim(), f.next), f.next);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -191,7 +192,9 @@ export function ChangePassword({ account, onDone, onCancel, forced }: { account:
     setBusy(true);
     setErr(null);
     try {
-      onDone(await helper.changePassword(f.old, f.next));
+      const acc = await helper.changePassword(f.old, f.next);
+      await rewrapLocal(f.old, f.next).catch(() => undefined);
+      onDone(acc);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

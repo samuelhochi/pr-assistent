@@ -6,7 +6,7 @@ import { exportCsv } from '../lib/dataio';
 import type { ChangeEntry, User } from '../lib/types';
 import { download, fileStamp, fmtDateTime } from '../lib/util';
 
-const STORE_LABEL: Record<string, string> = { drafts: 'Entwurf', articles: 'Grundposition', contacts: 'Kontakt', media: 'Medienartikel', users: 'Benutzer', files: 'Datei', system: 'System' };
+const STORE_LABEL: Record<string, string> = { drafts: 'Entwurf', articles: 'Grundposition', contacts: 'Kontakt', media: 'Medienartikel', users: 'Benutzer', files: 'Datei', newsPlans: 'News-E-Mail-Planer', socialAccounts: 'Social-Media-Account', vaultMembers: 'Passwort-Tresor', system: 'System' };
 const FIELD_LABEL: Record<string, string> = { title: 'Titel', body: 'Text', status: 'Status', name: 'Name', email: 'E-Mail', group: 'Gruppe', state: 'Bearbeitungsstand', deletedAt: 'Gelöscht', archivedAt: 'Archiviert', limit: 'Limit', recipientIds: 'Empfänger', articleIds: 'Grundpositionen', role: 'Rolle', settings: 'Einstellungen', subject: 'Betreff', salutation: 'Anrede', closing: 'Gruss', sender: 'Absender', sentAt: 'Versand', active: 'Aktiv', notes: 'Bemerkung' };
 
 const show = (v: unknown) => (v === null || v === undefined ? '–' : typeof v === 'string' ? (v.length > 300 ? `${v.slice(0, 300)} …` : v) : JSON.stringify(v));

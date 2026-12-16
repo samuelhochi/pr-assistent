@@ -12,6 +12,7 @@ import { can, isActive, isLive, log, save, stamp, trash } from '../lib/repo';
 import { MEDIA_STATE_LABEL, type MediaItem, type MediaState } from '../lib/types';
 import { download, fileStamp, fmtDate, normalizeUrl, parseDate } from '../lib/util';
 import { validateMedia } from '../lib/validate';
+import { SWISS_MEDIA, swissMediumOf } from '../lib/swissmedia';
 
 export function MediaPage() {
   const media = useLive<MediaItem>('media', isActive);
@@ -30,21 +31,28 @@ export function MediaPage() {
       const known = new Set(existing.filter(isLive).map((m) => normalizeUrl(m.url)));
       const found: MediaItem[] = [];
       const errors: string[] = [];
+      let foreign = 0;
       for (const q of topics) {
         const res = await helper.feeds(q);
         errors.push(...res.errors);
         for (const it of res.items) {
+          // Suche in der Schweiz: nur Schweizer Medien mit Leserbrief- oder Kommentarmöglichkeit
+          const medium = swissMediumOf(it);
+          if (!medium) {
+            foreign++;
+            continue;
+          }
           const k = normalizeUrl(it.url);
           if (known.has(k)) continue;
           known.add(k);
-          found.push(stamp<MediaItem>({ url: it.url, title: it.title, source: it.source, publishedAt: it.publishedAt, snippet: it.snippet, query: q, origin: it.origin, state: { leserbrief: 'offen', kommentar: 'offen' } } as MediaItem));
+          found.push(stamp<MediaItem>({ url: it.url, title: it.title, source: medium.name, publishedAt: it.publishedAt, snippet: it.snippet, query: q, origin: it.origin, state: { leserbrief: 'offen', kommentar: 'offen' } } as MediaItem));
         }
       }
       if (found.length) {
         await db.bulkPut('media', found);
         for (const m of found) await log('media', m as never, 'erstellt', undefined, undefined, `Suche: ${m.query}`);
       }
-      setReport(`${found.length} neue Medienartikel gefunden${errors.length ? `. Hinweise: ${[...new Set(errors)].join('; ')}` : '.'}`);
+      setReport(`${found.length} neue Medienartikel aus Schweizer Medien gefunden${foreign ? ` (${foreign} Treffer anderer Quellen nicht übernommen)` : ''}${errors.length ? `. Hinweise: ${[...new Set(errors)].join('; ')}` : '.'}`);
       toast(`${found.length} neue Medienartikel`);
     } catch (e) {
       toastError(e);
@@ -60,7 +68,7 @@ export function MediaPage() {
       <div className="page-head">
         <div>
           <h1>Mediensuche</h1>
-          <div className="sub">Medienartikel zu Ihren Themen finden – über Nachrichten-Feeds von Bing und Google, ohne KI und ohne Kosten.</div>
+          <div className="sub">Schweizer Medienartikel zu Ihren Themen finden, auf die mit einem Leserbrief oder Kommentar geantwortet werden kann – über Nachrichten-Feeds von Bing und Google, ohne KI und ohne Kosten.</div>
         </div>
         <div className="actions">
           <button className="btn" onClick={() => setImp(true)} disabled={!can('import')}>
@@ -86,9 +94,19 @@ export function MediaPage() {
             </span>
           ))}
         </div>
+        <div className="alert info small" role="note">
+          <div>
+            <strong>Suche in der Schweiz</strong>
+            <div>Übernommen werden nur Artikel aus Schweizer Zeitungen und Newsportalen, die Leserbriefe veröffentlichen oder Kommentare zulassen.</div>
+            <details style={{ marginTop: 4 }}>
+              <summary style={{ cursor: 'pointer' }}>{SWISS_MEDIA.length} Medien anzeigen</summary>
+              <div style={{ marginTop: 6 }}>{SWISS_MEDIA.map((m) => m.name).join(' · ')}</div>
+            </details>
+          </div>
+        </div>
         <div className="row">
           <button className="btn primary" onClick={search} disabled={busy || !can('edit')}>
-            <LuSearch /> {busy ? 'Suche läuft …' : 'Suche klassisch starten'}
+            <LuSearch /> {busy ? 'Suche läuft …' : 'Suche in der Schweiz starten'}
           </button>
           <span className="small muted">Benötigt den lokalen Helfer. Bereits bekannte Artikel werden nicht doppelt aufgenommen.</span>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LuArchive, LuBan, LuCopy, LuExternalLink, LuFileDown, LuPencil, LuPlus, LuRotateCcw, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { DataTable } from '../components/DataTable';
+import { NewsPlanner } from '../components/NewsPlanner';
 import { navigate, useLive, useRoute } from '../components/hooks';
 import { confirmDialog, Empty, toast, toastError } from '../components/ui';
 import { stripMarkup, countChars } from '../lib/compose';
@@ -274,6 +275,18 @@ export function ChannelPage({ channel }: { channel: Channel | null }) {
               )}
             </section>
           )}
+        </>
+      ) : channel === 'email' ? (
+        <>
+          <NewsPlanner />
+          <section className="page-section" id="abschnitt-entwuerfe" aria-labelledby="h-entwuerfe">
+            <div className="page-head">
+              <div>
+                <h2 id="h-entwuerfe" className="section-title">Entwürfe</h2>
+              </div>
+            </div>
+            {draftTable}
+          </section>
         </>
       ) : (
         draftTable

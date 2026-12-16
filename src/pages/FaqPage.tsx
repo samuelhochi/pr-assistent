@@ -7,7 +7,7 @@ import { bulkPatch, can, isActive, save, trash } from '../lib/repo';
 import type { Faq } from '../lib/types';
 
 /** Strategie › Antworten auf wichtige Fragen: zentral gespeicherte Fragen und Antworten mit Kategorien. */
-export function FaqPage() {
+export function FaqPage({ embedded }: { embedded?: boolean } = {}) {
   const faqs = useLive<Faq>('faqs', isActive).data;
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -39,12 +39,13 @@ export function FaqPage() {
     setDragId(null);
   };
 
+  const Wrap = embedded ? 'section' : 'div';
   return (
-    <div className="page">
+    <Wrap className={embedded ? 'page-section' : 'page'} id={embedded ? 'abschnitt-fragen' : undefined} aria-labelledby={embedded ? 'h-fragen' : undefined}>
       <div className="page-head">
         <div>
-          <div className="small muted">Strategie</div>
-          <h1>Antworten auf wichtige Fragen</h1>
+          {!embedded && <div className="small muted">Strategie</div>}
+          {embedded ? <h2 id="h-fragen" className="section-title">Antworten auf wichtige Fragen</h2> : <h1>Antworten auf wichtige Fragen</h1>}
           <div className="sub">Abgestimmte Antworten für Gespräche, Medien und Veranstaltungen.</div>
         </div>
         <div className="actions">
@@ -107,7 +108,7 @@ export function FaqPage() {
         )}
       </section>
       {edit && <FaqDialog value={edit} cats={cats} next={faqs.length} onClose={() => setEdit(null)} />}
-    </div>
+    </Wrap>
   );
 }
 

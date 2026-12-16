@@ -4,7 +4,9 @@ import { Empty, Progress } from '../components/ui';
 import { BarChart } from '../components/Charts';
 import { canArea, isActive, session } from '../lib/repo';
 import { activityByDay, byChannel } from '../lib/stats';
-import { CHANNEL_LABEL, STATUS_LABEL, type Article, type ChangeEntry, type Conflict, type Contact, type Draft, type Idea, type MediaItem, type MediaRequest, type SyncEntry, type TourEvent } from '../lib/types';
+import { CHANNEL_LABEL, STATUS_LABEL, type Article, type ChangeEntry, type Conflict, type Contact, type Draft, type Idea, type MediaItem, type MediaRequest, type NewsPlan, type SyncEntry, type TourEvent } from '../lib/types';
+import { isOpen, planAlerts } from '../lib/newsplan';
+import { PLAN_STATUS_LABEL } from '../lib/types';
 import { isOverdue } from '../lib/requests';
 import { fmtDate, fmtDateTime } from '../lib/util';
 
@@ -19,9 +21,13 @@ export function Dashboard() {
   const requests = useLive<MediaRequest>('mediaRequests', isActive).data;
   const events = useLive<TourEvent>('events', isActive).data;
   const ideas = useLive<Idea>('ideas', isActive).data;
+  const plans = useLive<NewsPlan>('newsPlans', isActive).data;
   const u = session.user;
   const todayYmd = new Date().toLocaleDateString('sv-SE');
   const nextEvents = events.filter((e) => e.date >= todayYmd && e.status !== 'abgesagt').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4);
+  const openPlans = plans.filter((p) => isOpen(p) && p.status !== 'verschoben').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const nextPlan = openPlans.find((p) => p.date >= todayYmd);
+  const planAlertCount = openPlans.filter((p) => planAlerts(p, todayYmd, drafts.find((d) => d.id === p.draftId)).some((a) => a.kind !== 'ohne_entwurf')).length;
   const openReq = requests.filter((r) => r.status === 'neu' || r.status === 'in_bearbeitung');
   const [lastBackup] = useSetting<string | null>('lastBackupAt', null);
   const [interval] = useSetting<number>('backupIntervalDays', 7);
@@ -95,8 +101,23 @@ export function Dashboard() {
         </div>
       )}
 
-      {(canArea(u, 'medienanfragen') || canArea(u, 'tournee') || canArea(u, 'innovation')) && (
-        <div className="grid g-3" style={{ marginBottom: 16 }}>
+      {(canArea(u, 'kommunikation') || canArea(u, 'medienanfragen') || canArea(u, 'tournee') || canArea(u, 'innovation')) && (
+        <div className="grid g-4" style={{ marginBottom: 16 }}>
+          {canArea(u, 'kommunikation') && (
+            <a className="card kpi kpi-link" href="#/email">
+              <span className="label">Nächste News-E-Mail</span>
+              <span className="value">{nextPlan ? nextPlan.date.split('-').reverse().join('.') : '–'}</span>
+              <span className="hint truncate">
+                {planAlertCount ? (
+                  <span className="badge err">{planAlertCount} Versand/Entwurf überfällig</span>
+                ) : nextPlan ? (
+                  `${nextPlan.topic || 'Thema offen'} · ${PLAN_STATUS_LABEL[nextPlan.status]}`
+                ) : (
+                  'Kein Versand geplant'
+                )}
+              </span>
+            </a>
+          )}
           {canArea(u, 'medienanfragen') && (
             <a className="card kpi kpi-link" href="#/medienanfragen">
               <span className="label">Offene Medienanfragen</span>

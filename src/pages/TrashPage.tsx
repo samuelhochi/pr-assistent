@@ -10,6 +10,8 @@ import { fmtDateTime } from '../lib/util';
 
 const STORES: { s: StoreName; label: string }[] = [
   { s: 'drafts', label: 'Entwurf' },
+  { s: 'newsPlans', label: 'Geplanter Versand' },
+  { s: 'socialAccounts', label: 'Social-Media-Account' },
   { s: 'articles', label: 'Grundposition' },
   { s: 'contacts', label: 'Kontakt' },
   { s: 'media', label: 'Medienartikel' },

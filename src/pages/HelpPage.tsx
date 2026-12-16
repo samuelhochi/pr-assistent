@@ -27,7 +27,7 @@ export function HelpPage() {
               <strong>Passwort vergessen:</strong> Die Administration setzt es unter «Admin» zurück; bei der nächsten Anmeldung legen Sie ein neues fest.
             </li>
             <li>
-              <strong>Initiativtext:</strong> Unter «Strategie» und «Initiative» sehen Sie denselben Text – eine Änderung gilt überall.
+              <strong>Strategie:</strong> Argumentation und Antworten auf wichtige Fragen stehen gemeinsam auf einer Seite. Den Initiativtext finden Sie unter «Initiative».
             </li>
             <li>
               <strong>Medienanfragen</strong> werden alle 15 Minuten aus dem verbundenen Postfach übernommen (Stichwörter unter Admin › Zugangsdaten). Bereits erfasste E-Mails werden nicht doppelt übernommen.
@@ -36,7 +36,13 @@ export function HelpPage() {
               <strong>Schweizer Tournee:</strong> Doppelklick auf einen Kalendertag erfasst einen Event. Partner werden einmal erfasst und beliebig vielen Events zugeordnet. Die Kalenderdatei (.ics) lässt sich in Outlook oder Google Kalender importieren.
             </li>
             <li>
-              <strong>Innovatives Marketing und Bildgenerator:</strong> Auftrag kopieren, in Ihrem ChatGPT-Konto einfügen, Antwort bzw. Bild zurückholen. Die Designrichtlinie und die Referenzbilder sorgen für eine einheitliche Bildsprache.
+              <strong>Social-Media-Accounts:</strong> Unter «Daten». Zugangsdaten für LinkedIn, Instagram, Facebook, TikTok, X, Telegram und WhatsApp. Passwörter und Wiederherstellungscodes liegen verschlüsselt im Passwort-Tresor (AES-256). Der Tresor öffnet sich beim Login automatisch oder mit dem eigenen Login-Passwort und sperrt sich nach 15 Minuten. Weitere Personen erhalten Zugriff, wenn jemand mit Zugriff auf seinem Computer «Freigeben» wählt und danach synchronisiert wird. Kopierte Passwörter werden nach 30 Sekunden aus der Zwischenablage gelöscht.
+            </li>
+            <li>
+              <strong>News-E-Mail-Planer:</strong> Oben auf der Seite «News-E-Mail». Versände mit Datum, Themenschwerpunkt, Grundpositionen, Zielgruppe, Anlass, Verantwortlich und Entwurfsfrist planen, auch als Rhythmus (z. B. alle 2 Wochen). «Erstellen» legt den Entwurf mit Thema, Grundpositionen und Empfängern an; nach dem Versand wird der Status automatisch «Versendet». Der Planer erinnert nur, er versendet nicht selbst.
+            </li>
+            <li>
+              <strong>Innovatives Marketing:</strong> Auftrag kopieren, in Ihrem ChatGPT-Konto einfügen und die Antwort zurückholen. <strong>Bilddatenbank:</strong> alle Bilder aus dem Quellenordner «Bilder»; neue Bilder per Ziehen hinzufügen.
             </li>
             <li>
               <strong>E-Mail-Signatur:</strong> Einstellungen › Profil. Bilder und Logos werden beim Versand eingebettet.

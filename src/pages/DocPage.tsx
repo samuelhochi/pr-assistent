@@ -8,7 +8,7 @@ import type { ChangeEntry, Doc } from '../lib/types';
 import { fmtDateTime } from '../lib/util';
 
 /** Zentral gespeicherter Text (z. B. Initiativtext: gemeinsamer Datenbestand für «Strategie» und «Initiative»). */
-export function DocPage({ docKey, title, section, shared }: { docKey: string; title: string; section: string; shared?: boolean }) {
+export function DocPage({ docKey, title, section, shared, embedded }: { docKey: string; title: string; section: string; shared?: boolean; embedded?: boolean }) {
   const docs = useLive<Doc>('documents', (d) => isLive(d) && d.key === docKey);
   const doc = [...docs.data].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
   const history = useLive<ChangeEntry>('changelog', (e) => !!doc && e.recordId === doc.id).data.sort((a, b) => b.at.localeCompare(a.at));
@@ -27,12 +27,13 @@ export function DocPage({ docKey, title, section, shared }: { docKey: string; ti
   };
   useHotkey('mod+s', () => dirty && store().catch(toastError), { allowInInput: true, enabled: edit });
 
+  const Wrap = embedded ? 'section' : 'div';
   return (
-    <div className="page">
+    <Wrap className={embedded ? 'page-section' : 'page'} id={embedded ? `abschnitt-${docKey}` : undefined} aria-labelledby={embedded ? `h-${docKey}` : undefined}>
       <div className="page-head">
         <div>
-          <div className="small muted">{section}</div>
-          <h1>{title}</h1>
+          {!embedded && <div className="small muted">{section}</div>}
+          {embedded ? <h2 id={`h-${docKey}`} className="section-title">{title}</h2> : <h1>{title}</h1>}
           <div className="sub">
             {doc ? `Zuletzt geändert ${fmtDateTime(doc.updatedAt)}` : 'Noch nicht erfasst.'}
             {shared && (
@@ -122,6 +123,6 @@ export function DocPage({ docKey, title, section, shared }: { docKey: string; ti
           </Empty>
         </div>
       )}
-    </div>
+    </Wrap>
   );
 }
