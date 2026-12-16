@@ -28,12 +28,11 @@ import {
   LuSun,
   LuUndo2,
   LuUsers,
-  LuKeyRound,
-} from 'react-icons/lu';
+  LuKeyRound, LuAtSign } from 'react-icons/lu';
 import * as db from './lib/db';
 import * as helper from './lib/helper';
 import { onUndoChange, redo, session, undo, undoState, isActive, getSetting, setSetting, save, log, canArea } from './lib/repo';
-import type { Area, Conflict, Draft, MediaItem, MediaRequest, User } from './lib/types';
+import type { Area, Conflict, Draft, MediaItem, MediaRequest, NewsPlan, User } from './lib/types';
 import { navigate, useHotkey, useLive, useRoute } from './components/hooks';
 import { Avatar, ConfirmHost, ContextMenuHost, Modal, Toasts, toast, toastError } from './components/ui';
 import { CommandPalette } from './components/CommandPalette';
@@ -44,6 +43,7 @@ import { Editor } from './pages/Editor';
 import { MediaPage } from './pages/MediaPage';
 import { ArticlesPage } from './pages/ArticlesPage';
 import { ContactsPage } from './pages/ContactsPage';
+import { SocialPage } from './pages/SocialPage';
 import { StatsPage } from './pages/StatsPage';
 import { TrashPage } from './pages/TrashPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -51,7 +51,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { HelpPage } from './pages/HelpPage';
 import { InfoPage } from './pages/InfoPage';
 import { DocPage } from './pages/DocPage';
-import { FaqPage } from './pages/FaqPage';
+import { StrategyPage } from './pages/StrategyPage';
 import { RequestsPage } from './pages/RequestsPage';
 import { TourPage } from './pages/TourPage';
 import { InnovationPage } from './pages/InnovationPage';
@@ -60,6 +60,9 @@ import { AdminPage } from './pages/AdminPage';
 import { fmtDate, nowIso } from './lib/util';
 import { autoImport } from './lib/requests';
 import { syncAllSources } from './lib/sources';
+import { statusFromDraft } from './lib/newsplan';
+import { resetMediaSearchOnce } from './lib/mediareset';
+import { lock as lockVault, unlock as unlockVault } from './lib/vault';
 
 function applyTheme(u: User | null) {
   const pref = u?.settings.theme ?? 'system';
@@ -95,6 +98,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
 
   const toLogin = async (reason?: string) => {
+    lockVault();
     session.setUser(null);
     let offline = false;
     let firstRun = false;
@@ -106,10 +110,12 @@ export function App() {
     setPhase({ kind: 'login', offline, firstRun, reason });
   };
 
-  const enter = async (a: helper.Account) => {
+  const enter = async (a: helper.Account, password?: string) => {
     const u = await ensureProfile(a);
     session.setUser(u);
     applyTheme(u);
+    // Passwort-Tresor gleich mit dem soeben geprüften Login-Passwort öffnen (Passwort wird nicht gespeichert)
+    if (password) void unlockVault(password, true).catch(() => undefined);
     setPhase({ kind: 'ready', user: u });
   };
 
@@ -172,14 +178,14 @@ export function App() {
   if (phase.kind === 'login')
     return (
       <>
-        <Login offline={phase.offline} firstRun={phase.firstRun} reason={phase.reason} onLogin={(a) => enter(a).catch(toastError)} onSetup={() => setPhase({ kind: 'setup' })} onReconnect={() => toLogin()} />
+        <Login offline={phase.offline} firstRun={phase.firstRun} reason={phase.reason} onLogin={(a, pw) => enter(a, pw).catch(toastError)} onSetup={() => setPhase({ kind: 'setup' })} onReconnect={() => toLogin()} />
         <Toasts />
       </>
     );
   if (phase.kind === 'setup')
     return (
       <>
-        <SetupAccount onDone={(a) => (toast(`Willkommen, ${a.name}. Ihr persönliches Konto ist eingerichtet.`), enter(a).catch(toastError))} onCancel={() => (helper.setSessionToken(null), toLogin())} />
+        <SetupAccount onDone={(a, pw) => (toast(`Willkommen, ${a.name}. Ihr persönliches Konto ist eingerichtet.`), enter(a, pw).catch(toastError))} onCancel={() => (helper.setSessionToken(null), toLogin())} />
         <Toasts />
       </>
     );
@@ -217,7 +223,22 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
   const [shortcuts, setShortcuts] = useState(false);
   const [, force] = useState(0);
   const drafts = useLive<Draft>('drafts', isActive);
+  const plans = useLive<NewsPlan>('newsPlans', isActive);
+  // News-E-Mail-Planer: Status aus dem verknüpften Entwurf übernehmen (bereit, versendet)
+  useEffect(() => {
+    if (user.role === 'lesen') return;
+    for (const p of plans.data) {
+      const patch = statusFromDraft(p, p.draftId ? drafts.data.find((d) => d.id === p.draftId) : undefined);
+      if (patch) save<NewsPlan>('newsPlans', { ...p, ...patch }, { note: patch.status === 'versendet' ? 'Versand aus dem Entwurf übernommen' : 'Status aus dem Entwurf übernommen' }).catch(() => undefined);
+    }
+  }, [plans.data.map((p) => `${p.id}:${p.status}`).join(), drafts.data.map((d) => `${d.id}:${d.status}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const media = useLive<MediaItem>('media', isActive);
+  // Einmalig: bisherige Suchergebnisse der Mediensuche löschen (neu: Suche in der Schweiz)
+  useEffect(() => {
+    resetMediaSearchOnce()
+      .then((n) => n && toast(`Mediensuche zurückgesetzt: ${n} bisherige Suchergebnisse gelöscht`))
+      .catch(() => undefined);
+  }, []);
   const requests = useLive<MediaRequest>('mediaRequests', (r) => isActive(r) && r.status === 'neu');
   const conflicts = useLive<Conflict>('conflicts', (c) => !c.resolvedAt);
   const profiles = useLive<User>('users');
@@ -304,14 +325,12 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
   const allNav: NavItem[] = [
     { to: '/dashboard', label: 'Übersicht', icon: <LuLayoutDashboard />, group: 'Start' },
     { to: '/grundrechtsinitiative', label: 'Grundrechtsinitiative', icon: <LuLandmark />, group: 'Grundrechtsinitiative', area: 'initiative' },
-    { to: '/strategie/argumentation', label: 'Strategie', icon: <LuScale />, area: 'initiative' },
-    { to: '/strategie/argumentation', label: 'Argumentation', sub: true, area: 'initiative' },
-    { to: '/strategie/fragen', label: 'Antworten auf wichtige Fragen', sub: true, area: 'initiative' },
+    { to: '/strategie', label: 'Strategie', icon: <LuScale />, area: 'initiative' },
     { to: '/medienanfragen', label: 'Medienanfragen', icon: <LuInbox />, count: requests.data.length, area: 'medienanfragen' },
     { to: '/initiative/initiativtext', label: 'Initiative', icon: <LuFileText />, area: 'initiative' },
     { to: '/tournee', label: 'Schweizer Tournee', icon: <LuCalendarDays />, area: 'tournee' },
     { to: '/innovation/marketing', label: 'Innovation', icon: <LuLightbulb />, area: 'innovation' },
-    { to: '/bildgenerator', label: 'Bildgenerator', icon: <LuImage />, area: 'bildgenerator' },
+    { to: '/bilddatenbank', label: 'Bilddatenbank', icon: <LuImage />, area: 'bildgenerator' },
     { to: '/email', label: 'News-E-Mail', icon: <LuMail />, count: open('email'), group: 'Kommunikation', area: 'kommunikation' },
     { to: '/linkedin', label: 'LinkedIn', icon: <LuLinkedin />, count: open('linkedin'), area: 'kommunikation' },
     { to: '/leserbrief', label: 'Leserbriefe', icon: <LuNewspaper />, count: mediaOpen('leserbrief'), area: 'kommunikation' },
@@ -319,6 +338,7 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
     { to: '/medien', label: 'Mediensuche', icon: <LuSearch />, area: 'kommunikation' },
     { to: '/artikel', label: 'Grundpositionen', icon: <LuBookOpen />, group: 'Daten', area: 'daten' },
     { to: '/kontakte', label: 'Kontakte', icon: <LuUsers />, area: 'daten' },
+    { to: '/social-media', label: 'Social-Media-Accounts', icon: <LuAtSign />, area: 'daten' },
     { to: '/entwuerfe', label: 'Alle Entwürfe', icon: <LuFileText />, area: 'kommunikation' },
     { to: '/statistik', label: 'Statistik', icon: <LuChartColumn />, area: 'daten' },
     { to: '/admin', label: 'Admin', icon: <LuShield />, group: 'Verwaltung', admin: true },
@@ -355,12 +375,14 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
         return <Dashboard />;
       case '/grundrechtsinitiative':
         return guard('initiative', <InfoPage />);
+      case '/strategie':
+        return guard('initiative', <StrategyPage key="strat" />);
       case '/strategie/argumentation':
-        return guard('initiative', <DocPage key="arg" docKey="argumentation" title="Argumentation" section="Strategie" />);
+        return guard('initiative', <StrategyPage key="strat-a" focus="argumentation" />);
       case '/strategie/initiativtext':
         return guard('initiative', <DocPage key="it-i" docKey="initiativtext" title="Initiativtext" section="Initiative" />);
       case '/strategie/fragen':
-        return guard('initiative', <FaqPage />);
+        return guard('initiative', <StrategyPage key="strat-f" focus="fragen" />);
       case '/initiative/initiativtext':
         return guard('initiative', <DocPage key="it-i" docKey="initiativtext" title="Initiativtext" section="Initiative" />);
       case '/medienanfragen':
@@ -369,6 +391,7 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
         return guard('tournee', <TourPage />);
       case '/innovation/marketing':
         return guard('innovation', <InnovationPage />);
+      case '/bilddatenbank':
       case '/bildgenerator':
         return guard('bildgenerator', <ImagePage />);
       case '/admin':
@@ -379,6 +402,8 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
         return guard('daten', <ArticlesPage />);
       case '/kontakte':
         return guard('daten', <ContactsPage />);
+      case '/social-media':
+        return guard('daten', <SocialPage />);
       case '/entwuerfe':
         return guard('kommunikation', <ChannelPage channel={null} />);
       case '/statistik':
@@ -409,7 +434,7 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
   };
 
   const us = undoState();
-  const isCurrent = (to: string) => path === to || (to === '/entwuerfe' && path.startsWith('/entwurf/'));
+  const isCurrent = (to: string) => path === to || (to === '/entwuerfe' && path.startsWith('/entwurf/')) || (to === '/strategie' && path.startsWith('/strategie/'));
   return (
     <div className={`app ${collapsed ? 'collapsed' : ''} ${menuOpen ? 'menu-open' : ''}`}>
       <a href="#main" className="skip" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
