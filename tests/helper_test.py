@@ -102,6 +102,23 @@ class AuthTest(unittest.TestCase):
         res = auth.login(" eva muster ", "EVA@example.ch", OWN, "t1")
         self.assertEqual(auth.session_user(res["token"])["name"], "Eva Muster")
 
+    def test_verify_password_for_vault(self):
+        setup_eva()
+        u = auth.session_user(auth.login("Eva Muster", "eva@example.ch", OWN, "v0")["token"])
+        self.assertTrue(auth.verify(u, OWN))
+        with self.assertRaises(auth.AuthError):
+            auth.verify({"id": "fremd"}, OWN)
+        for _ in range(auth.MAX_FAILS - 1):
+            with self.assertRaises(auth.AuthError):
+                auth.verify(u, "falsch")
+        with self.assertRaises(auth.AuthError) as cm:
+            auth.verify(u, OWN + "x")
+        self.assertEqual(cm.exception.status, 401)
+        with self.assertRaises(auth.AuthError) as cm:
+            auth.verify(u, OWN)
+        self.assertEqual(cm.exception.status, 429, "gesperrt nach Fehlversuchen")
+        auth._fails.clear()
+
     def test_lockout_after_failures(self):
         setup_eva()
         for _ in range(auth.MAX_FAILS):
@@ -154,6 +171,7 @@ class FeedSiteMailTest(unittest.TestCase):
         self.assertEqual((b["url"], b["title"], b["source"]), ("https://www.nzz.ch/a", "Bundesrat EU", "NZZ"))
         g = server.feed_google("EU")[0]
         self.assertEqual((g["title"], g["source"]), ("Titel A", "Tages-Anzeiger"))
+        self.assertEqual(g["sourceUrl"], "https://www.tagesanzeiger.ch")
 
     def test_feed_errors_reported(self):
         def boom(url, timeout=15):
