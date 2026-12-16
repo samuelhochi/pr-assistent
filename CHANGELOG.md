@@ -2,9 +2,31 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [2.4.0] – 16.12.2026
+
+### Hinzugefügt
+- **Social-Media-Accounts** (neuer Menüpunkt unter «Daten»): LinkedIn, Instagram, Facebook, TikTok, X, Telegram und WhatsApp mit Name, Handle, Profil-Link, Login, Passwort, Zwei-Faktor-Anmeldung, Wiederherstellungscodes und -kontakt, Verantwortlich, Status und Notizen; mehrere Accounts je Plattform möglich.
+- **Passwort-Tresor:** Passwörter und Wiederherstellungscodes werden im Browser mit AES-256-GCM verschlüsselt und nur verschlüsselt gespeichert, gesichert und synchronisiert. Öffnen nur mit dem eigenen Login-Passwort (beim Login automatisch; sonst Prüfung über den Helfer mit Sperre nach 5 Fehlversuchen). Der eigene Schlüssel bleibt verschlüsselt auf dem eigenen Computer (PBKDF2-SHA-256, 600 000 Runden) und wird bei einem Passwortwechsel neu verschlüsselt. Zugriff für weitere Personen per «Freigeben» (ECDH P-256), Entziehen möglich. Automatische Sperre nach 15 Minuten und beim Abmelden; angezeigte Passwörter werden nach 30 Sekunden wieder verborgen, die Zwischenablage nach 30 Sekunden geleert.
+- Helfer: Endpunkt zur Prüfung des Login-Passworts (`/api/verify-password`).
+
+## [2.3.0] – 16.12.2026
+
+### Geändert
+- **Mediensuche: «Suche in der Schweiz».** Übernommen werden nur noch Artikel aus 68 Schweizer Zeitungen und Newsportalen, die Leserbriefe veröffentlichen oder Kommentare zulassen (Liste in der App unter «Medien anzeigen»). Erkennung über die Adresse, die Quellen-Adresse von Google News oder den Quellennamen. Der Helfer liefert dafür bis zu 150 Treffer je Suchbegriff und die Quellen-Adresse.
+- **Bisherige Suchergebnisse gelöscht:** Beim ersten Start der neuen Version werden auf jedem Computer einmalig alle früheren Treffer der Mediensuche (Bing/Google) endgültig gelöscht – mit Wiederherstellungspunkt; die Synchronisation bringt sie nicht zurück. Manuell erfasste und importierte Artikel bleiben.
+
+### Hinzugefügt
+- **News-E-Mail-Planer** direkt auf der Seite «News-E-Mail» (kein Untermenü), oberhalb der Entwürfe: Tabelle der geplanten Versände mit Versanddatum und Uhrzeit, Themenschwerpunkt, Grundpositionen, Zielgruppe (mit Anzahl aktiver Adressen), Anlass (optional mit Tournee-Termin), Verantwortlich, Entwurf bis (Standard 2 Tage vorher), Status (Idee, Geplant, In Arbeit, Bereit, Versendet, Verschoben, Abgesagt), Entwurf und Notizen.
+- «Erstellen» legt den E-Mail-Entwurf mit Thema, Grundpositionen und Empfängern an; Status «Bereit» und «Versendet» (mit Datum und Anzahl Empfänger) werden automatisch aus dem Entwurf übernommen.
+- «Rhythmus anlegen»: Versände wöchentlich, alle 2 Wochen oder monatlich bis zu einem Enddatum.
+- Erinnerungen in der Tabelle (Versanddatum verpasst, Entwurfsfrist abgelaufen, noch kein Entwurf) und Kachel «Nächste News-E-Mail» in der Übersicht. Der Planer versendet nie selbst.
+- Filter nach Status, Monat und Verantwortlichen; Export als Excel und Kalenderdatei (.ics, Zeitzone Zürich); Daten im Papierkorb, Änderungsverlauf, Datensicherung und Synchronisation enthalten.
+
 ## [2.2.0] – 30.11.2026
 
 ### Geändert
+- **Bildgenerator** heisst jetzt **Bilddatenbank** und ist eine reine Bilddatenbank (Ordner «Bilder»: ansehen, hinzufügen, herunterladen, entfernen). «Bild erstellen», «Referenzbilder» und «Designrichtlinie» sind entfernt.
+- **Strategie** ist eine einzige Seite: Argumentation und Antworten auf wichtige Fragen stehen untereinander, mit Sprungknöpfen; im Menü steht nur noch «Strategie». Frühere Adressen führen auf die passende Stelle.
 - **Anmeldung neu: ein Computer, ein Benutzer.** Beim ersten Öffnen meldet man sich mit dem gemeinsamen Einrichtungszugang an (Admin, info@grundrechtsinitiative.ch, Einrichtungspasswort – nur als Hash im Helfer) und legt sofort ein persönliches Konto an (Name, E-Mail, eigenes Passwort). Danach ist die Anmeldung als Admin auf diesem Computer gesperrt. Alle Benutzer haben dieselben Rechte; Rollen, Bereichsfreigaben und die Benutzerverwaltung entfallen. Neu: Admin › Mein Konto. Der Helfer fragt beim Start nicht mehr nach einem Startpasswort. Bestehende Konten in `users.json` werden durch die Einrichtung ersetzt.
 - **Corporate Design** (Modern Swiss Design): Überschriften Unbounded 500–600 in #999999 mit reduziertem Buchstabenabstand, Fliesstext DM Sans 400 in #383838, Hervorhebungen DM Sans 700; Hintergrund #FFFFFF, Navigation auf #F5F5F5, Bedienelemente #292929; keine Schatten, Verläufe oder Einblend-Animationen, Ecken max. 2 px; grosszügige Abstände, breite linksbündige Inhaltsbereiche; Kopfzeile für Tablet und Smartphone angepasst. DM Sans ist eingebunden (OFL); Unbounded wird verwendet, sobald installiert oder als `fonts/Unbounded-VariableFont_wght.ttf` vorhanden – sonst DM Sans.
 - Menü Kommunikation: «E-Mail» heisst **News-E-Mail**.

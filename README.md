@@ -29,7 +29,7 @@ Grundlage der ganzen Kommunikation ist der Ordner `Quellenordner` neben dem Prog
 | --- | --- | --- |
 | `Grundpositionen` | Word (.docx), PDF, Text (.txt, .md) | **Daten › Grundpositionen** – Grundlage für E-Mail, LinkedIn, Leserbriefe, Kommentare. Geänderte Dateien werden neu eingelesen, entfernte archiviert. Bei PDF werden Kopf- und Fusszeilen, Seitenzahlen und Adressen entfernt. |
 | `EMail_Versand_Liste` | Excel-Liste (.xlsx) mit Spalte «E-Mail» | **Daten › Kontakte** – jedes Tabellenblatt mit E-Mail-Spalte; Gruppe = «Blatt – Kategorie» (z. B. «Medien – Redaktion / Medium»). Im E-Mail-Editor: «+ Politik (alle)», «+ Medien (alle)», Suche. Adressen, die aus der Liste verschwinden, werden deaktiviert. |
-| `Bilder` | JPG, PNG, WebP, GIF | **Bildgenerator › Bilddatenbank** und «Aus der Bilddatenbank wählen» bei LinkedIn. Neue Bilder werden dort gespeichert (nie überschrieben); «Entfernen» verschiebt nach `Bilder\_Papierkorb`. |
+| `Bilder` | JPG, PNG, WebP, GIF | **Bilddatenbank** und «Aus der Bilddatenbank wählen» bei LinkedIn. Neue Bilder werden dort gespeichert (nie überschrieben); «Entfernen» verschiebt nach `Bilder\_Papierkorb`. |
 
 Kontakte und Grundpositionen aus dem Ordner sind in der App schreibgeschützt – Änderungen bitte in der Datei. Zusätzliche Kontakte nur für die App bleiben möglich.
 
@@ -49,9 +49,9 @@ Schriften: DM Sans liegt in `public/fonts` (SIL Open Font License). **Unbounded*
 | Initiative | Initiativtext |
 | Schweizer Tournee | Kalender, Veranstaltungen, Veranstaltungspartner, Kalenderdatei (.ics) |
 | Innovation | Innovatives Marketing: Ideen über ChatGPT (manuell), Bewertung, Kategorien |
-| Bildgenerator | Designrichtlinie, Referenzbilder, Bildauftrag, Bilddatenbank (Ordner `Quellenordner\Bilder`) |
-| Kommunikation | News-E-Mail, LinkedIn, Leserbriefe, Kommentare, Mediensuche |
-| Daten | Grundpositionen (aus dem Quellenordner), Kontakte (aus der Excel-Versandliste), Statistik |
+| Bilddatenbank | Bilder aus `Quellenordner\Bilder` ansehen, hinzufügen, herunterladen, entfernen |
+| Kommunikation | News-E-Mail (mit News-E-Mail-Planer), LinkedIn, Leserbriefe, Kommentare, Mediensuche |
+| Daten | Grundpositionen (aus dem Quellenordner), Kontakte (aus der Excel-Versandliste), Social-Media-Accounts mit verschlüsseltem Passwort-Tresor, Statistik |
 | Admin | Benutzer, Zugriffsrechte, Kontoverknüpfungen, Zugangsdaten, System |
 
 ## Funktionen

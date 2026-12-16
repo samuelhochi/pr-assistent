@@ -1,6 +1,6 @@
 {
   "name": "grundrechtsinitiative-pr-assistent",
-  "version": "2.2.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Grundrechtsinitiative · Medien- und PR-Assistent – Entwürfe für News-E-Mail, LinkedIn, Leserbriefe und Kommentare auf Grundlage der Grundpositionen. Lokal, offline, ohne KI-Automatik.",
   "type": "module",
