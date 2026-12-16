@@ -183,9 +183,10 @@ def feed_google(q: str) -> list[dict]:
         title = strip_tags(it.findtext("title") or "")
         src_el = it.find("source")
         source = src_el.text if src_el is not None and src_el.text else ""
+        source_url = src_el.get("url") if src_el is not None else None
         if source and title.endswith(" - " + source):
             title = title[: -len(source) - 3]
-        out.append({"title": title, "url": it.findtext("link") or "", "source": source, "publishedAt": parse_date(it.findtext("pubDate")), "snippet": "", "origin": "google"})
+        out.append({"title": title, "url": it.findtext("link") or "", "source": source, "publishedAt": parse_date(it.findtext("pubDate")), "snippet": "", "origin": "google", "sourceUrl": source_url})
     return out
 
 
@@ -197,7 +198,7 @@ def feeds(q: str) -> dict:
         except Exception as e:  # noqa: BLE001
             errors.append(f"{name}-Feed für «{q}» nicht erreichbar ({type(e).__name__})")
     items = [i for i in items if i["url"].startswith("http") and i["title"]]
-    return {"items": items[:60], "errors": errors}
+    return {"items": items[:150], "errors": errors}
 
 
 # ---------------------------------------------------------------- Webseite grundrechtsinitiative.ch
@@ -769,6 +770,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logout" and method == "POST":
             auth.logout(self.headers.get("X-Session", ""))
             return self.json(200, {"ok": True})
+        if path == "/api/verify-password" and method == "POST":
+            return self.json(200, {"ok": auth.verify(user, str(self.body().get("password", "")))})
         if path == "/api/password" and method == "POST":
             p = self.body()
             return self.json(200, {"user": auth.change_password(user, str(p.get("old", "")), str(p.get("new", "")))})

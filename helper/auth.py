@@ -231,6 +231,22 @@ def session_user(token: str | None) -> dict | None:
         return u
 
 
+def verify(user: dict, password: str) -> bool:
+    """Prüft das Login-Passwort des angemeldeten Kontos (z. B. zum Öffnen des Passwort-Tresors). Sperre nach Fehlversuchen."""
+    key = f"verify|{user.get('id', '')}"
+    with _lock:
+        recent = [t for t in _fails.get(key, []) if time.time() - t < LOCK_SECONDS]
+        _fails[key] = recent
+        if len(recent) >= MAX_FAILS:
+            raise AuthError("Zu viele Fehlversuche. Bitte in 5 Minuten erneut versuchen.", 429)
+        u = _personal(_load())
+        if not u or u["id"] != user.get("id") or not verify_password(password or "", u["hash"]):
+            _fails[key].append(time.time())
+            raise AuthError("Das Passwort ist falsch.", 401)
+        _fails.pop(key, None)
+        return True
+
+
 def change_password(user: dict, old: str, new: str) -> dict:
     with _lock:
         users = _load()
