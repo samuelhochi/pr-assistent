@@ -1063,6 +1063,8 @@ def run_portal_flow(page: Page, tmp: Path):
 
     @step("Portal: Zugang senden (ohne E-Mail-Konto → Code zum selbst Übermitteln), Code nur als Hash gespeichert")
     def _(page):
+        # Versand schlägt fest fehl – unabhängig davon, ob die Testumgebung einen Mailserver erreicht
+        page.route("**/api/mail", lambda route: route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "Verbindung zum Postausgangs-Server fehlgeschlagen."})))
         page.locator("tr", has_text="Hans Sammler").get_by_role("button", name="Zugang senden").click()
         page.get_by_role("dialog").get_by_role("button", name="Zugang senden").click()
         dlg = page.get_by_role("dialog", name="Zugang selbst übermitteln")
@@ -1076,6 +1078,7 @@ def run_portal_flow(page: Page, tmp: Path):
         raw = "".join(f.read_text() for f in (kdrive_dir(tmp) / "Daten" / "gv").glob("*.json"))
         assert code not in raw and code.replace("-", "") not in raw, "Zugangscode im Klartext gespeichert!"
         assert '"codeHash"' in raw
+        page.unroute("**/api/mail")
     _(page)
 
     @step("Portal: Gemeinde auf der Karte suchen, Stand von Hand erfassen, Farbe ändert sich")
