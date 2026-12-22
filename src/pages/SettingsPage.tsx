@@ -20,7 +20,8 @@ import { ImportDialog } from '../components/ImportDialog';
 import { Avatar, confirmDialog, Dropzone, Field, Modal, toast, toastError } from '../components/ui';
 import * as db from '../lib/db';
 import { SCHEMA_VERSION } from '../lib/db';
-import { exportBackup, exportSync, importSync, readArchive, resolveConflict, restoreBackup, type ArchiveContent } from '../lib/archive';
+import { exportBackup, readArchive, resolveConflict, restoreBackup, type ArchiveContent } from '../lib/archive';
+import { KDriveSettings } from '../components/KDrive';
 import { DEFAULTS, type Defaults } from '../lib/drafts';
 import { applyRestorePoint, can, createRestorePoint, deviceId, deviceName, save, session, setDeviceName, snapshot, countsOf } from '../lib/repo';
 import { CHANNEL_LABEL, CHANNELS, LIMITS, type Conflict, type RestorePoint, type SyncEntry, type User } from '../lib/types';
@@ -36,7 +37,7 @@ const TABS: { id: string; label: string; icon: ReactNode }[] = [
   { id: 'profil', label: 'Profil & E-Mail-Signatur', icon: <LuUsers /> },
   { id: 'standard', label: 'Standardwerte', icon: <LuSlidersHorizontal /> },
   { id: 'daten', label: 'Import & Export', icon: <LuFileJson /> },
-  { id: 'sync', label: 'Synchronisation', icon: <LuFolderSync /> },
+  { id: 'sync', label: 'kDrive (gemeinsame Daten)', icon: <LuFolderSync /> },
   { id: 'sicherung', label: 'Datensicherung', icon: <LuHardDrive /> },
   { id: 'datenbank', label: 'Datenbank', icon: <LuDatabase /> },
   { id: 'datenschutz', label: 'Datenschutz', icon: <LuShieldCheck /> },
@@ -50,7 +51,7 @@ export function SettingsPage({ tab }: { tab: string }) {
       <div className="page-head">
         <div>
           <h1>Einstellungen</h1>
-          <div className="sub">Benutzer, Darstellung, Standardwerte, Daten, Synchronisation und Sicherung.</div>
+          <div className="sub">Darstellung, Standardwerte, Daten, kDrive und Sicherung.</div>
         </div>
       </div>
       <div className="settings-layout">
@@ -322,123 +323,22 @@ function DataIO() {
   );
 }
 
-// ---------- Synchronisation ----------
+// ---------- kDrive (gemeinsame Daten) ----------
 function Sync() {
-  const history = useLive<SyncEntry>('syncHistory').data.sort((a, b) => b.at.localeCompare(a.at));
   const conflicts = useLive<Conflict>('conflicts', (c) => !c.resolvedAt).data;
-  const [name, setName] = useState(deviceName());
-  const [pending, setPending] = useState<{ content: ArchiveContent; file: File } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const last = history.find((h) => h.kind === 'import' || h.kind === 'export');
-
-  const onFile = async (fs: File[]) => {
-    try {
-      setPending({ content: await readArchive(fs[0]), file: fs[0] });
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  const doImport = async () => {
-    if (!pending) return;
-    setBusy(true);
-    try {
-      const s = await importSync(pending.content, pending.file.name);
-      toast(`Synchronisiert: ${s.added} neu, ${s.updated} aktualisiert, ${s.conflicts} Konflikte, ${s.duplicates} Duplikate.`);
-      setPending(null);
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <>
       <Section
-        title="Synchronisation zwischen Computern"
+        title="Gemeinsame Daten auf dem kDrive"
         desc={
           <>
-            Ohne Server: Auf Computer A «Synchronisationsdatei erstellen», die ZIP-Datei (z. B. per USB-Stick oder Cloud-Ordner) auf Computer B übertragen und dort einlesen. Danach umgekehrt. Bestehende Daten werden <strong>zusammengeführt</strong>, nicht überschrieben. Widersprüche erscheinen unten als Konflikte.
+            Alle Personen arbeiten mit denselben Daten im kDrive der Grundrechtsinitiative (Ordner «PR_Assistent_Datenbank»). Gespeichert wird direkt auf dem kDrive; Änderungen der anderen erscheinen automatisch. Ohne Verbindung ist der Assistent <strong>nur lesbar</strong>. Ein Austausch per ZIP-Datei ist nicht mehr nötig.
           </>
         }
       >
-        <div className="form-grid">
-          <Field label="Name dieses Computers" help={`Geräte-ID ${deviceId().slice(0, 8)}…`} htmlFor="s-n">
-            <input id="s-n" className="input" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => (setDeviceName(name), toast('Gerätename gespeichert'))} />
-          </Field>
-          <div className="field">
-            <span className="label">Letzte Synchronisation</span>
-            <span>{last ? `${fmtDateTime(last.at)} (${last.kind === 'import' ? `Import von ${last.peerDeviceName}` : 'Export'})` : 'noch nie'}</span>
-          </div>
-        </div>
-        <div className="row">
-          <button className="btn primary" onClick={() => exportSync().then((r) => (download(r.blob, r.name), toast('Synchronisationsdatei erstellt'))).catch(toastError)}>
-            <LuDownload /> Synchronisationsdatei erstellen
-          </button>
-        </div>
-        <Dropzone accept=".zip" onFiles={onFile}>
-          Synchronisationsdatei des anderen Computers (ZIP) hierher ziehen.
-        </Dropzone>
+        <KDriveSettings />
       </Section>
-
       {conflicts.length > 0 && <Conflicts list={conflicts} />}
-
-      <Section title="Synchronisationshistorie">
-        {history.length ? (
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Zeitpunkt</th>
-                <th>Vorgang</th>
-                <th>Gerät</th>
-                <th className="right">Neu</th>
-                <th className="right">Aktualisiert</th>
-                <th className="right">Konflikte</th>
-                <th className="right">Duplikate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.slice(0, 30).map((h) => (
-                <tr key={h.id}>
-                  <td className="nowrap">{fmtDateTime(h.at)}</td>
-                  <td>{{ import: 'Import (Zusammenführung)', export: 'Export', backup: 'Datensicherung', restore: 'Wiederherstellung' }[h.kind]}</td>
-                  <td>{h.peerDeviceName ?? 'dieser Computer'}</td>
-                  <td className="right">{h.kind === 'import' ? h.added : '–'}</td>
-                  <td className="right">{h.kind === 'import' ? h.updated : '–'}</td>
-                  <td className="right">{h.kind === 'import' ? h.conflicts : '–'}</td>
-                  <td className="right">{h.kind === 'import' ? h.duplicates : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">Noch keine Vorgänge.</p>
-        )}
-      </Section>
-
-      <Section title="Spätere Cloud-Synchronisation" desc="Die Datenhaltung ist bereits darauf vorbereitet (UUIDs, Zeitstempel, Grabsteine für Löschungen, Änderungsprotokoll, Drei-Wege-Abgleich). Eine automatische Synchronisation über Supabase erfordert ein Supabase-Projekt mit Anmeldung und serverseitigen Zugriffsregeln; sie ist noch nicht eingerichtet.">
-        <span className="badge">nicht aktiv</span>
-      </Section>
-
-      {pending && (
-        <Modal
-          title="Synchronisationsdatei einlesen"
-          onClose={() => !busy && setPending(null)}
-          footer={
-            <>
-              <button className="btn" onClick={() => setPending(null)} disabled={busy}>
-                Abbrechen
-              </button>
-              <button className="btn primary" onClick={doImport} disabled={busy || !can('import')}>
-                {busy ? 'Wird zusammengeführt …' : 'Zusammenführen'}
-              </button>
-            </>
-          }
-        >
-          <ArchiveSummary content={pending.content} />
-          <p className="small muted">Vor der Zusammenführung wird automatisch ein Wiederherstellungspunkt angelegt. Lokale Daten werden nicht unkontrolliert überschrieben.</p>
-        </Modal>
-      )}
     </>
   );
 }
@@ -484,7 +384,7 @@ const fmtVal = (k: string, v: unknown) => (v === undefined || v === null || v ==
 function Conflicts({ list }: { list: Conflict[] }) {
   const run = (c: Conflict, ch: 'lokal' | 'import' | 'beide') => resolveConflict(c, ch).then(() => toast('Konflikt gelöst')).catch(toastError);
   return (
-    <Section title={`Konflikte (${list.length})`} desc="Diese Datensätze wurden auf beiden Computern unterschiedlich geändert oder sind als Duplikat erkannt worden. Bitte entscheiden Sie.">
+    <Section title={`Konflikte (${list.length})`} desc="Diese Einträge wurden gleichzeitig von jemand anderem geändert. Die neuere Fassung vom kDrive ist übernommen; bitte entscheiden Sie, welche gelten soll.">
       {list.map((c) => (
         <div key={c.id} className="card card-pad stack" style={{ boxShadow: 'none' }}>
           <div className="row">
@@ -493,8 +393,8 @@ function Conflicts({ list }: { list: Conflict[] }) {
           </div>
           <div className="diff">
             <strong>Feld</strong>
-            <strong>Dieser Computer</strong>
-            <strong>Importiert ({c.peerDeviceName ?? 'anderer Computer'})</strong>
+            <strong>{c.peerDeviceName === 'kDrive' ? 'Ihre Fassung' : 'Dieser Computer'}</strong>
+            <strong>{c.peerDeviceName === 'kDrive' ? 'Auf dem kDrive (andere Person)' : `Importiert (${c.peerDeviceName ?? 'anderer Computer'})`}</strong>
             {diffKeys(c).map((k) => (
               <div key={k} style={{ display: 'contents' }}>
                 <span>{FIELD_LABEL[k] ?? k}</span>
@@ -505,10 +405,10 @@ function Conflicts({ list }: { list: Conflict[] }) {
           </div>
           <div className="row">
             <button className="btn sm" disabled={!can('edit')} onClick={() => run(c, 'lokal')}>
-              Diese Fassung behalten
+              {c.peerDeviceName === 'kDrive' ? 'Meine Fassung speichern' : 'Diese Fassung behalten'}
             </button>
             <button className="btn sm" disabled={!can('edit')} onClick={() => run(c, 'import')}>
-              Importierte übernehmen
+              {c.peerDeviceName === 'kDrive' ? 'kDrive-Fassung behalten' : 'Importierte übernehmen'}
             </button>
             {c.store !== 'users' && (
               <button className="btn sm" disabled={!can('edit')} onClick={() => run(c, 'beide')}>
@@ -531,7 +431,7 @@ function Backup() {
     <>
       <Section
         title="Datensicherung"
-        desc="Eine Sicherung enthält sämtliche Daten und zugehörigen Dateien (Bilder) als ZIP-Datei. Bewahren Sie sie ausserhalb dieses Computers auf (USB-Stick, Cloud-Ordner). Die Wiederherstellung ersetzt den gesamten Datenbestand – im Unterschied zur Synchronisation, die zusammenführt."
+        desc="Eine Sicherung enthält sämtliche Daten und zugehörigen Dateien (Bilder) in einer JSON-Datei auf diesem Computer. Die Daten selbst liegen auf dem kDrive; die Sicherung ist ein zusätzlicher Stand zum Aufbewahren."
       >
         <div className="row">
           <span>
@@ -544,9 +444,9 @@ function Backup() {
           </button>
         </div>
       </Section>
-      <Section title="Wiederherstellen / Übertragung auf neuen Computer" desc="Auf dem neuen Computer den Programmordner inkl. helper/users.json und helper/config.json kopieren, Helfer starten, anmelden und hier die Sicherung laden. Vorher wird automatisch ein Wiederherstellungspunkt angelegt.">
+      <Section title="Wiederherstellen" desc="Schreibt alle Einträge der Sicherung zurück auf das kDrive (für alle sichtbar). Einträge, die seither neu dazugekommen sind, bleiben bestehen. Vorher wird automatisch ein Wiederherstellungspunkt angelegt.">
         <Dropzone
-          accept=".zip"
+          accept=".json,.zip"
           onFiles={async (fs) => {
             try {
               setPending(await readArchive(fs[0]));
@@ -555,7 +455,7 @@ function Backup() {
             }
           }}
         >
-          Datensicherung (ZIP) hierher ziehen.
+          Datensicherung (JSON, ältere als ZIP) hierher ziehen.
         </Dropzone>
       </Section>
       {pending && (
@@ -584,7 +484,7 @@ function Backup() {
                   }
                 }}
               >
-                Alle Daten ersetzen
+                Sicherung wiederherstellen
               </button>
             </>
           }
@@ -592,7 +492,7 @@ function Backup() {
           <ArchiveSummary content={pending} />
           <div className="alert warn small" style={{ marginTop: 12 }}>
             <LuTriangleAlert aria-hidden />
-            <div>Der aktuelle Datenbestand wird ersetzt. Das Änderungsprotokoll bleibt vollständig erhalten. Sie können über Einstellungen › Datenbank zum vorherigen Stand zurückkehren.{!can('restore') && ' Nur Administratoren dürfen wiederherstellen.'}</div>
+            <div>Die Einträge der Sicherung ersetzen die aktuellen Fassungen auf dem kDrive – für alle Personen. Das Änderungsprotokoll bleibt vollständig erhalten. Sie können über Einstellungen › Datenbank zum vorherigen Stand zurückkehren.{!can('restore') && ' Nur Administratoren dürfen wiederherstellen.'}</div>
           </div>
         </Modal>
       )}

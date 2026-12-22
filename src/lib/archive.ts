@@ -53,23 +53,59 @@ export async function buildArchive(kind: 'backup' | 'sync'): Promise<{ blob: Blo
 }
 
 /** Liest und prüft eine ZIP-Datei auf Kompatibilität, Vollständigkeit und Fehler. */
+/** Datensicherung als eine JSON-Datei (Dateiinhalte wie Bilder sind als Base64 enthalten). */
+export async function buildBackupJson(): Promise<{ blob: Blob; name: string; manifest: Manifest }> {
+  const data = await snapshot();
+  const files = (await db.all<FileRec>('files')) ?? [];
+  const manifest: Manifest = { app: 'heimat-und-werte-assistent', appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION, kind: 'backup', createdAt: nowIso(), deviceId: deviceId(), deviceName: deviceName(), userName: session.user?.name, counts: countsOf(data) };
+  const out: Dataset = {
+    ...data,
+    files: (await Promise.all(
+      files.map(async ({ blob, ...meta }) => ({ ...meta, _blob: !meta.purgedAt && blob?.size ? await blobToB64(blob) : undefined })),
+    )) as unknown as Dataset['files'],
+  };
+  const blob = new Blob([JSON.stringify({ format: 'pr-assistent-sicherung', manifest, data: out })], { type: 'application/json' });
+  return { blob, name: `pr-assistent-sicherung-${fileStamp()}.json`, manifest };
+}
+
+async function blobToB64(b: Blob): Promise<string> {
+  const u = new Uint8Array(await b.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Liest eine Datensicherung (JSON, früher ZIP) und prüft sie auf Kompatibilität, Vollständigkeit und Fehler. */
 export async function readArchive(file: Blob): Promise<ArchiveContent> {
-  let zip: JSZip;
-  try {
-    zip = await JSZip.loadAsync(file);
-  } catch {
-    throw new Error('Die Datei ist keine gültige ZIP-Datei.');
-  }
-  const mf = zip.file('manifest.json');
-  const df = zip.file('data.json');
-  if (!mf || !df) throw new Error('Die ZIP-Datei stammt nicht aus dem Medien- und PR-Assistenten (manifest.json oder data.json fehlt).');
   let manifest: Manifest;
   let data: Dataset;
-  try {
-    manifest = JSON.parse(await mf.async('string'));
-    data = JSON.parse(await df.async('string'));
-  } catch {
-    throw new Error('Die Daten in der ZIP-Datei sind beschädigt (ungültiges JSON).');
+  let zip: JSZip | null = null;
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    try {
+      zip = await JSZip.loadAsync(file);
+    } catch {
+      throw new Error('Die Datei ist keine gültige ZIP-Datei.');
+    }
+    const mf = zip.file('manifest.json');
+    const df = zip.file('data.json');
+    if (!mf || !df) throw new Error('Die ZIP-Datei stammt nicht aus dem Medien- und PR-Assistenten (manifest.json oder data.json fehlt).');
+    try {
+      manifest = JSON.parse(await mf.async('string'));
+      data = JSON.parse(await df.async('string'));
+    } catch {
+      throw new Error('Die Daten in der ZIP-Datei sind beschädigt (ungültiges JSON).');
+    }
+  } else {
+    let parsed: { format?: string; manifest?: Manifest; data?: Dataset };
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      throw new Error('Die Datei ist keine gültige Datensicherung (weder JSON noch ZIP).');
+    }
+    if (parsed.format !== 'pr-assistent-sicherung' || !parsed.manifest || !parsed.data) throw new Error('Die JSON-Datei ist keine Datensicherung des Medien- und PR-Assistenten.');
+    manifest = parsed.manifest;
+    data = parsed.data;
   }
   if (manifest.app !== 'heimat-und-werte-assistent') throw new Error('Die Datei gehört zu einer anderen Anwendung.');
   if (manifest.schemaVersion > SCHEMA_VERSION) throw new Error(`Die Datei stammt aus einer neueren Programmversion (Schema ${manifest.schemaVersion}). Bitte zuerst die App aktualisieren.`);
@@ -92,10 +128,16 @@ export async function readArchive(file: Blob): Promise<ArchiveContent> {
   }
   const blobs = new Map<string, Blob>();
   for (const f of clean.files) {
+    const inline = (f as unknown as { _blob?: string })._blob;
+    delete (f as unknown as { _blob?: string })._blob;
     if (f.purgedAt) continue;
-    const zf = zip.file(`files/${f.id}`);
+    if (inline) {
+      blobs.set(f.id, new Blob([Uint8Array.from(atob(inline), (c) => c.charCodeAt(0))], { type: f.type }));
+      continue;
+    }
+    const zf = zip?.file(`files/${f.id}`);
     if (zf) blobs.set(f.id, new Blob([await zf.async('arraybuffer')], { type: f.type }));
-    else warnings.push(`Datei «${f.name}» fehlt in der ZIP-Datei.`);
+    else if (f.size) warnings.push(`Datei «${f.name}» fehlt in der Sicherung.`);
   }
   return { manifest, data: clean, blobs, warnings };
 }
@@ -206,7 +248,7 @@ export async function exportSync() {
 }
 
 export async function exportBackup() {
-  const res = await buildArchive('backup');
+  const res = await buildBackupJson();
   await setSetting('lastBackupAt', nowIso());
   const entry: SyncEntry = { id: uuid(), at: nowIso(), kind: 'backup', userName: session.user?.name, added: 0, updated: 0, unchanged: Object.values(res.manifest.counts).reduce((a, b) => a + b, 0), conflicts: 0, duplicates: 0, fileName: res.name };
   await db.put('syncHistory', entry);
@@ -217,6 +259,20 @@ export async function exportBackup() {
 export async function resolveConflict(c: Conflict, choice: 'lokal' | 'import' | 'beide') {
   if (!can('edit')) throw new Error('Für diese Aktion fehlt Ihnen die Berechtigung.');
   const now = nowIso();
+  if (c.peerDeviceName === 'kDrive') {
+    // Konflikt beim Speichern auf dem kDrive: «remote» ist bereits lokal übernommen, «local» war die eigene Fassung.
+    if (choice === 'lokal' && c.local) {
+      const next = { ...c.local, updatedAt: now };
+      await db.put(c.store, await reattachBlob(c, next));
+      await log(c.store, next, 'konflikt gelöst', c.remote, next, 'Eigene Fassung gespeichert');
+    } else if (choice === 'beide' && c.local) {
+      const copy = { ...c.local, id: uuid(), createdAt: now, updatedAt: now, title: c.local.title ? `${c.local.title} (meine Fassung)` : c.local.title };
+      await db.put(c.store, await reattachBlob(c, copy));
+      await log(c.store, copy, 'konflikt gelöst', null, copy, 'Beide Fassungen behalten');
+    } else await log(c.store, c.remote, 'konflikt gelöst', undefined, undefined, 'Fassung auf dem kDrive behalten');
+    await db.put('conflicts', { ...c, resolvedAt: now, resolution: choice });
+    return;
+  }
   if (choice === 'import') {
     if (c.kind === 'duplikat' && c.local) {
       const merged = { ...c.remote, id: c.local.id, createdAt: c.local.createdAt as string, updatedAt: now };

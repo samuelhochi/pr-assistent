@@ -1,5 +1,7 @@
 """Tests für den lokalen Helfer (ohne Netzwerk): Anmeldung, Benutzer, Feeds, Webseite, Mail, Zugangsdaten, HTTP-Schutz."""
+import base64
 import json
+import time
 import os
 import sys
 import tempfile
@@ -14,12 +16,17 @@ tmp = Path(tempfile.mkdtemp())
 os.environ["HWA_CONFIG"] = str(tmp / "config.json")
 os.environ["HWA_SENT_LOG"] = str(tmp / "sent.json")
 os.environ["HWA_USERS"] = str(tmp / "users.json")
+os.environ["HWA_CACHE"] = str(tmp / "cache")
 SETUP = "Test-Einrichtung-77"  # Test-Einrichtungspasswort (nicht das produktive)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 import auth  # noqa: E402
 
 auth.SETUP_HASH = auth.hash_password(SETUP)
 import server  # noqa: E402
+import kdrive  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fake_webdav  # noqa: E402
 
 OWN = "Eigenes-Kennwort-2026"
 
@@ -71,14 +78,14 @@ class AuthTest(unittest.TestCase):
             auth.login("Admin", auth.MASTER_EMAIL, "falsch", "s1")
         with self.assertRaises(auth.AuthError):
             auth.login("Jemand", auth.MASTER_EMAIL, SETUP, "s1")
-        r = auth.login(" admin ", "INFO@grundrechtsinitiative.ch", SETUP, "s1")
+        r = auth.login(" admin ", "MEDIEN@grundrechtsinitiative.ch", SETUP, "s1")
         self.assertTrue(r["setup"])
         self.assertIsNone(auth.session_user(r["token"]), "Einrichtungstoken ist keine Sitzung")
-        for name, email, pw in (("Admin", "eva@example.ch", OWN), ("Eva", "keine-mail", OWN), ("Eva Muster", "eva@example.ch", "kurz"), ("Eva Muster", "eva@example.ch", SETUP)):
+        for name, email, pw in (("Admin", "eva@example.ch", OWN), ("Eva Muster", "eva@example.ch", "kurz"), ("Eva Muster", "eva@example.ch", SETUP)):
             with self.assertRaises(auth.AuthError):
                 auth.complete_setup(r["token"], name, email, pw)
         done = auth.complete_setup(r["token"], "Eva  Muster", "Eva@Example.ch", OWN)
-        self.assertEqual((done["user"]["name"], done["user"]["email"], done["user"]["role"]), ("Eva Muster", "eva@example.ch", "admin"))
+        self.assertEqual((done["user"]["name"], done["user"]["email"], done["user"]["role"]), ("Eva Muster", auth.SHARED_EMAIL, "admin"))
         self.assertEqual(auth.session_user(done["token"])["name"], "Eva Muster")
         self.assertFalse(auth.needs_setup())
         with self.assertRaises(auth.AuthError):
@@ -94,17 +101,27 @@ class AuthTest(unittest.TestCase):
     def test_login_requires_all_three(self):
         setup_eva()
         with self.assertRaises(auth.AuthError):
-            auth.login("Falscher Name", "eva@example.ch", OWN, "t1")
+            auth.login("Falscher Name", auth.SHARED_EMAIL, OWN, "t1")
         with self.assertRaises(auth.AuthError):
             auth.login("Eva Muster", "andere@x.ch", OWN, "t1")
         with self.assertRaises(auth.AuthError):
-            auth.login("Eva Muster", "eva@example.ch", "falsch", "t1")
-        res = auth.login(" eva muster ", "EVA@example.ch", OWN, "t1")
+            auth.login("Eva Muster", auth.SHARED_EMAIL, "falsch", "t1")
+        res = auth.login(" eva muster ", "MEDIEN@grundrechtsinitiative.ch", OWN, "t1")
         self.assertEqual(auth.session_user(res["token"])["name"], "Eva Muster")
+
+    def test_existing_account_moves_to_shared_email(self):
+        fresh()
+        auth._save([{"id": "e1", "name": "Eva Muster", "email": "eva@example.ch", "personal": True, "hash": auth.hash_password(OWN)}])
+        # gemeinsame Adresse funktioniert sofort, die alte nur bis zur Umstellung
+        auth.login("Eva Muster", "eva@example.ch", OWN, "m1")
+        self.assertEqual(json.loads((tmp / "users.json").read_text())[0]["email"], auth.SHARED_EMAIL)
+        with self.assertRaises(auth.AuthError):
+            auth.login("Eva Muster", "eva@example.ch", OWN, "m1")
+        self.assertTrue(auth.login("Eva Muster", auth.SHARED_EMAIL, OWN, "m1")["token"])
 
     def test_verify_password_for_vault(self):
         setup_eva()
-        u = auth.session_user(auth.login("Eva Muster", "eva@example.ch", OWN, "v0")["token"])
+        u = auth.session_user(auth.login("Eva Muster", auth.SHARED_EMAIL, OWN, "v0")["token"])
         self.assertTrue(auth.verify(u, OWN))
         with self.assertRaises(auth.AuthError):
             auth.verify({"id": "fremd"}, OWN)
@@ -123,9 +140,9 @@ class AuthTest(unittest.TestCase):
         setup_eva()
         for _ in range(auth.MAX_FAILS):
             with self.assertRaises(auth.AuthError):
-                auth.login("Eva Muster", "eva@example.ch", "falsch", "t2")
+                auth.login("Eva Muster", auth.SHARED_EMAIL, "falsch", "t2")
         with self.assertRaises(auth.AuthError) as cm:
-            auth.login("Eva Muster", "eva@example.ch", OWN, "t2")
+            auth.login("Eva Muster", auth.SHARED_EMAIL, OWN, "t2")
         self.assertEqual(cm.exception.status, 429)
 
     def test_password_policy(self):
@@ -143,14 +160,15 @@ class AuthTest(unittest.TestCase):
 
     def test_profile_and_password_change(self):
         u = setup_eva()["user"]
-        acc = auth.session_user(auth.login("Eva Muster", "eva@example.ch", OWN, "p")["token"])
-        self.assertEqual(auth.update_profile(acc, "Eva Beispiel", "eva.b@example.ch")["name"], "Eva Beispiel")
+        acc = auth.session_user(auth.login("Eva Muster", auth.SHARED_EMAIL, OWN, "p")["token"])
+        prof = auth.update_profile(acc, "Eva Beispiel", "eva.b@example.ch")
+        self.assertEqual((prof["name"], prof["email"]), ("Eva Beispiel", auth.SHARED_EMAIL), "E-Mail ist für alle gleich")
         with self.assertRaises(auth.AuthError):
             auth.update_profile(acc, "Admin", "eva.b@example.ch")
         with self.assertRaises(auth.AuthError):
             auth.change_password(acc, "falsch", "Neues-Kennwort-2027")
         auth.change_password(acc, OWN, "Neues-Kennwort-2027")
-        self.assertTrue(auth.login("Eva Beispiel", "eva.b@example.ch", "Neues-Kennwort-2027", "p")["token"])
+        self.assertTrue(auth.login("Eva Beispiel", auth.SHARED_EMAIL, "Neues-Kennwort-2027", "p")["token"])
         self.assertEqual(u["id"], acc["id"])
 
 
@@ -349,6 +367,182 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.call("/api/login", {}, {"Host": "evil.example"})[0], 403)
         self.assertEqual(self.call("/api/login", {}, {"Origin": "https://evil.example"})[0], 403)
         self.assertEqual(self.call("/api/bootstrap", headers={"Origin": "https://evil.example"})[0], 403)
+
+
+class KDriveTest(unittest.TestCase):
+    """Gemeinsame Daten auf einem (Test-)kDrive: zwei Computer, gleiche Daten, Konflikte, Quellenordner."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(tempfile.mkdtemp())
+        cls.db_dir = cls.root / "Gemeinsame Dokumente" / "PR_Assistent" / "PR_Assistent_Datenbank"
+        cls.db_dir.mkdir(parents=True)
+        (cls.root / "Private").mkdir()
+        cls.srv = fake_webdav.serve(cls.root)
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        server.kd_disconnect()
+
+    def dav(self, pw=fake_webdav.PASSWORD):
+        return kdrive.Dav(self.url, fake_webdav.USER, pw)
+
+    def test_local_folder_of_kdrive_app(self):
+        """Ohne WebDAV: Ordner der kDrive-App finden, Daten teilen, Konflikte erkennen, Quellen ablegen."""
+        home = Path(tempfile.mkdtemp())
+        db_dir = home / "kDrive" / "Common documents" / "Teilprojekte" / "PR:Marketing" / "PR_Assistent" / "PR_Assistent_Datenbank"
+        db_dir.mkdir(parents=True)
+        (home / "Dokumente" / "PR_Assistent_Datenbank").mkdir(parents=True)  # ausserhalb des kDrive-Ordners: nicht nehmen
+        roots = kdrive.kdrive_app_roots(home)
+        self.assertEqual(roots, [home / "kDrive"])
+        self.assertEqual(kdrive.find_local_folder(roots), db_dir)
+        # zwei Computer = zwei Spiegel auf denselben (synchronisierten) Ordner
+        a = kdrive.SharedDB(kdrive.LocalDrive(db_dir), "")
+        b = kdrive.SharedDB(kdrive.LocalDrive(db_dir), "")
+        a.ensure_layout()
+        rec = {"id": "k-1", "name": "Max", "email": "max@example.ch", "updatedAt": "2026-12-22T10:00:00Z"}
+        self.assertEqual(len(a.put("contacts", [{"record": dict(rec), "base": None}])["saved"]), 1)
+        self.assertTrue((db_dir / "Daten" / "contacts" / "k-1.json").is_file())
+        full = b.pull(0, None)
+        self.assertEqual([r["name"] for r in full["records"]["contacts"]], ["Max"])
+        # B ändert, A ändert gleichzeitig auf altem Stand → Konflikt bei A
+        time.sleep(0.02)
+        r1 = b.put("contacts", [{"record": {**rec, "name": "Max B", "updatedAt": "2026-12-22T10:05:00Z"}, "base": rec["updatedAt"]}])
+        self.assertEqual(len(r1["saved"]), 1)
+        r2 = a.put("contacts", [{"record": {**rec, "name": "Max A", "updatedAt": "2026-12-22T10:06:00Z"}, "base": rec["updatedAt"]}])
+        self.assertEqual((len(r2["saved"]), len(r2["conflicts"])), (0, 1))
+        self.assertEqual(r2["conflicts"][0]["current"]["name"], "Max B")
+        # Konfliktkopien der kDrive-App und temporäre Dateien werden ignoriert
+        (db_dir / "Daten" / "contacts" / "k-1 (Konflikt 2026-12-22).json").write_text("{}")
+        (db_dir / "Daten" / "contacts" / ".k-2.json.ab12.tmp").write_text("{}")
+        a.refresh(force=True)
+        self.assertEqual(sorted(a.items["contacts"]), ["k-1"])
+        # Löschen
+        a.delete("contacts", "k-1")
+        self.assertFalse((db_dir / "Daten" / "contacts" / "k-1.json").exists())
+        self.assertEqual(b.pull(0, None)["records"]["contacts"], [])
+        # Pfade ausserhalb des Ordners sind gesperrt
+        with self.assertRaises(kdrive.KDriveError):
+            kdrive.LocalDrive(db_dir).get("/../geheim.txt")
+        # Ordner nicht erreichbar (kDrive-App aus / Laufwerk fehlt) → verständlicher Fehler
+        with self.assertRaises(kdrive.KDriveError) as cm:
+            kdrive.LocalDrive(home / "fehlt").listdir("/")
+        self.assertEqual(cm.exception.status, 503)
+
+    def test_connect_local_via_server(self):
+        db_dir = Path(tempfile.mkdtemp()) / "kDrive" / "PR_Assistent" / "PR_Assistent_Datenbank"
+        db_dir.mkdir(parents=True)
+        try:
+            with self.assertRaises(server.ApiError):
+                server.kd_connect({"mode": "local", "path": str(db_dir.parent / "gibt-es-nicht")})
+            st = server.kd_connect({"mode": "local", "path": str(db_dir.parent.parent)})  # übergeordneter Ordner genügt
+            self.assertEqual((st["mode"], st["path"], st["online"]), ("local", str(db_dir.resolve()), True))
+            self.assertTrue((db_dir / "Quellen" / "Bilder").is_dir())
+            server.kd_save_image("logo.png", base64.b64encode(b"\x89PNG").decode())
+            self.assertTrue((db_dir / "Quellen" / "Bilder" / "logo.png").is_file())
+            server.kd_remove_image("logo.png")
+            self.assertTrue((db_dir / "Quellen" / "Bilder" / "_Papierkorb" / "logo.png").is_file())
+            self.assertEqual(server.kd_list_sources()["folders"]["bilder"]["files"], [])
+        finally:
+            server.kd_disconnect()
+
+    def test_find_folder_prefers_common_documents_and_lists_visible_folders(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "Common documents" / "PR_Assistent" / "PR_Assistent_Datenbank").mkdir(parents=True)
+        (root / "Aaa" / "PR_Assistent_Datenbank").mkdir(parents=True)  # Breitensuche fände diesen zuerst
+        srv = fake_webdav.serve(root)
+        try:
+            dav = kdrive.Dav(f"http://127.0.0.1:{srv.server_address[1]}", fake_webdav.USER, fake_webdav.PASSWORD)
+            self.assertEqual(kdrive.find_folder(dav), "/Common documents/PR_Assistent/PR_Assistent_Datenbank")
+            self.assertEqual(kdrive.top_folders(dav), ["Aaa", "Common documents"])
+            deep = root / "Common documents" / "Teilprojekte" / "Kampagnen" / "PR-Arbeit" / "Archiv" / "PR_Assistent_Datenbank"
+            (root / "Common documents" / "PR_Assistent" / "PR_Assistent_Datenbank").rmdir()
+            (root / "Aaa" / "PR_Assistent_Datenbank").rmdir()
+            deep.mkdir(parents=True)
+            self.assertEqual(kdrive.find_folder(dav), "/Common documents/Teilprojekte/Kampagnen/PR-Arbeit/Archiv/PR_Assistent_Datenbank", "auch tief verschachtelt")
+        finally:
+            srv.shutdown()
+
+    def test_connect_finds_folder_and_keeps_password_protected(self):
+        with self.assertRaises(server.ApiError) as cm:
+            server.kd_connect({"mode": "webdav", "url": self.url, "user": fake_webdav.USER, "password": "falsch"})
+        self.assertEqual(cm.exception.status, 401)
+        st = server.kd_connect({"mode": "webdav", "url": self.url, "user": fake_webdav.USER, "password": fake_webdav.PASSWORD})
+        self.assertTrue(st["configured"] and st["online"])
+        self.assertEqual(st["root"], "/Gemeinsame Dokumente/PR_Assistent/PR_Assistent_Datenbank")
+        for sub in ("Daten/contacts", "Daten/files", "Quellen/Grundpositionen", "Quellen/EMail_Versand_Liste", "Quellen/Bilder"):
+            self.assertTrue((self.db_dir / sub).is_dir(), sub)
+        raw = json.loads(Path(os.environ["HWA_CONFIG"]).read_text())["kdrive"]
+        self.assertNotIn(fake_webdav.PASSWORD, json.dumps(raw), "App-Passwort nicht im Klartext")
+        self.assertEqual(kdrive.unprotect(raw["password"]), fake_webdav.PASSWORD)
+        self.assertNotIn("password", st)
+        self.assertEqual(kdrive.find_folder(self.dav()), st["root"])
+
+    def test_two_computers_share_data_and_detect_conflicts(self):
+        root = "/Gemeinsame Dokumente/PR_Assistent/PR_Assistent_Datenbank"
+        a = kdrive.SharedDB(self.dav(), root)
+        b = kdrive.SharedDB(self.dav(), root)
+        a.ensure_layout()
+        rec = {"id": "k-1", "name": "Max", "email": "max@example.ch", "updatedAt": "2026-12-22T10:00:00Z"}
+        r = a.put("contacts", [{"record": rec, "base": None}])
+        self.assertEqual((len(r["saved"]), r["conflicts"]), (1, []))
+        self.assertTrue((self.db_dir / "Daten/contacts/k-1.json").is_file())
+        # Computer B sieht den Eintrag
+        full = b.pull(0, None)
+        self.assertTrue(full["full"])
+        self.assertEqual([c["name"] for c in full["records"]["contacts"]], ["Max"])
+        # B ändert auf Basis des gelesenen Stands → ok
+        r = b.put("contacts", [{"record": {**rec, "name": "Max B", "updatedAt": "2026-12-22T10:05:00Z"}, "base": "2026-12-22T10:00:00Z"}])
+        self.assertEqual(r["conflicts"], [])
+        # A ändert noch auf dem alten Stand → Konflikt mit der aktuellen Fassung von B
+        r = a.put("contacts", [{"record": {**rec, "name": "Max A", "updatedAt": "2026-12-22T10:06:00Z"}, "base": "2026-12-22T10:00:00Z"}])
+        self.assertEqual(len(r["conflicts"]), 1)
+        self.assertEqual(r["conflicts"][0]["current"]["name"], "Max B")
+        self.assertEqual(json.loads((self.db_dir / "Daten/contacts/k-1.json").read_text())["name"], "Max B")
+        # gleicher Inhalt gilt nicht als Konflikt (z. B. zwei Computer lesen dieselbe Versandliste)
+        r = a.put("contacts", [{"record": {**rec, "name": "Max B", "updatedAt": "2026-12-22T11:00:00Z"}, "base": "alt"}])
+        self.assertEqual((len(r["saved"]), r["conflicts"]), (1, []))
+        # A erhält Änderungen inkrementell
+        a.last_refresh = 0
+        inc = a.pull(full["version"] if a.epoch == full["epoch"] else a.version, a.epoch)
+        self.assertFalse(inc["full"])
+        # Löschen auf dem kDrive wird erkannt
+        (self.db_dir / "Daten/contacts/k-1.json").unlink()
+        v = b.version
+        b.last_refresh = 0
+        ch = b.pull(v, b.epoch)
+        self.assertIn({"store": "contacts", "id": "k-1", "record": None}, ch["changes"])
+        # Dateiinhalt (Bild) als eigene Datei
+        b.put("files", [{"record": {"id": "f-1", "name": "a.png", "_blob": "iVBORw0KGgo=", "updatedAt": "x"}, "base": None}])
+        self.assertEqual(b.blob("f-1"), b"\x89PNG\r\n\x1a\n")
+        self.assertNotIn("_blob", json.loads((self.db_dir / "Daten/files/f-1.json").read_text()))
+        with self.assertRaises(kdrive.KDriveError):
+            b.put("contacts", [{"record": {"id": "../böse"}, "base": None}])
+
+    def test_sources_on_kdrive(self):
+        server.kd_connect({"mode": "webdav", "url": self.url, "user": fake_webdav.USER, "password": fake_webdav.PASSWORD})
+        local = Path(tempfile.mkdtemp())
+        (local / "Grundpositionen").mkdir()
+        (local / "Grundpositionen" / "Freiheit.md").write_text("# Freiheit", encoding="utf-8")
+        (local / "E-Mail-Versand-Liste").mkdir()
+        (local / "E-Mail-Versand-Liste" / "Liste.csv").write_text("Name;E-Mail", encoding="utf-8")
+        server.CFG["source_dir"] = str(local)
+        rep = server.kd_upload_local_sources()
+        self.assertEqual(sorted(rep["copied"]), ["EMail_Versand_Liste/Liste.csv", "Grundpositionen/Freiheit.md"])
+        self.assertEqual(server.kd_upload_local_sources()["copied"], [], "nie überschreiben, nicht doppelt")
+        lst = server.list_sources()
+        self.assertTrue(lst["remote"])
+        self.assertEqual([f["name"] for f in lst["folders"]["grundpositionen"]["files"]], ["Freiheit.md"])
+        self.assertTrue(lst["folders"]["bilder"]["path"].startswith("kDrive: PR_Assistent_Datenbank/Quellen"))
+        data, mime = server.read_source("grundpositionen", "Freiheit.md")
+        self.assertEqual((data, mime.split(";")[0]), (b"# Freiheit", "text/plain"))
+        img = server.save_image("bild.png", "iVBORw0KGgo=")
+        self.assertEqual(server.save_image("bild.png", "iVBORw0KGgo=")["name"], "bild-1.png")
+        server.remove_image(img["name"])
+        self.assertTrue((self.db_dir / "Quellen/Bilder/_Papierkorb/bild.png").is_file())
+        server.CFG["source_dir"] = ""
 
 
 if __name__ == "__main__":

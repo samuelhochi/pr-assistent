@@ -21,19 +21,24 @@ from datetime import date, timedelta
 
 from playwright.sync_api import Page, expect, sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import fake_webdav  # noqa: E402
+
 expect.set_options(timeout=10_000)
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "tests" / "e2e" / "artifacts"
 ART.mkdir(parents=True, exist_ok=True)
 PORT = 8799
+DAV_PORT = 8797
+DAV_URL = f"http://127.0.0.1:{DAV_PORT}"
 # Testanlass immer am 10. des nächsten Monats (unabhängig vom heutigen Datum)
 _NEXT = (__import__("datetime").date.today().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=10)
 EVENT_ISO, EVENT_CH, EVENT_ICS = _NEXT.isoformat(), _NEXT.strftime("%d.%m.%Y"), _NEXT.strftime("%Y%m%d")
 SETUP_PW = "Test-Einrichtung-77"  # nur für Tests; das produktive Einrichtungspasswort steht nur als Hash im Helfer
 OWN_PW = "Sicheres-Kennwort-2026"
-MASTER = ("Admin", "info@grundrechtsinitiative.ch")  # Einrichtungszugang
-USER = ("Eva Muster", "eva@example.ch")  # persönliches Konto dieses Computers
+MASTER = ("Admin", "medien@grundrechtsinitiative.ch")  # Einrichtungszugang
+USER = ("Eva Muster", "medien@grundrechtsinitiative.ch")  # persönliches Konto dieses Computers
 BASE = f"http://127.0.0.1:{PORT}"
 BODY = (
     "Die dynamische Rechtsübernahme verändert die direkte Demokratie in der Schweiz grundlegend. "
@@ -101,11 +106,44 @@ def setup_hash(pw: str) -> str:
     return auth.hash_password(pw)
 
 
+def kdrive_dir(tmp: Path) -> Path:
+    return tmp / "kdrive" / "Gemeinsame Dokumente" / "PR_Assistent" / "PR_Assistent_Datenbank"
+
+
+def start_kdrive(tmp: Path):
+    """Test-kDrive (WebDAV) mit Ordner PR_Assistent_Datenbank und Quellenordner darin."""
+    db = kdrive_dir(tmp)
+    db.mkdir(parents=True, exist_ok=True)
+    (tmp / "kdrive" / "Private").mkdir(exist_ok=True)
+    make_sources(db / "Quellen")
+    globals()["_DAV_SERVER"] = fake_webdav.serve(tmp / "kdrive", DAV_PORT)
+    return globals()["_DAV_SERVER"]
+
+
+def connect_local(page: Page, path: str):
+    """Standard: Ordner, den die kDrive-App auf diesem Computer synchronisiert."""
+    expect(page.get_by_role("heading", name="Mit kDrive verbinden")).to_be_visible()
+    page.get_by_label("Über die kDrive-App (empfohlen)").check()
+    page.get_by_label("Ordner auf diesem Computer (optional)").fill(path)
+    page.get_by_role("button", name="Mit kDrive verbinden").click()
+
+
+def connect_kdrive(page: Page, pw: str = fake_webdav.PASSWORD):
+    """Alternative: direkt per WebDAV (nur kSuite Pro)."""
+    expect(page.get_by_role("heading", name="Mit kDrive verbinden")).to_be_visible()
+    page.get_by_label("Direkt per WebDAV (nur kSuite Pro)").check()
+    page.get_by_label("E-Mail des gemeinsamen Infomaniak-Kontos").fill(fake_webdav.USER)
+    page.get_by_label("App-Passwort").fill(pw)
+    page.locator("form[aria-label='Mit kDrive verbinden'] details").evaluate("d => (d.open = true)")
+    page.get_by_label("WebDAV-Adresse (optional)").fill(DAV_URL)
+    page.get_by_role("button", name="Mit kDrive verbinden").click()
+
+
 def start_helper(tmp: Path):
     make_sources(tmp / "Quellenordner")
     cfg = {"source_dir": str(tmp / "Quellenordner"), "port": PORT, "helper_key": "testschluessel", "allowed_origins": [BASE], "gmail": {"address": "", "app_password": ""}, "linkedin": {"access_token": "", "author_urn": ""}}
     (tmp / "config.json").write_text(json.dumps(cfg))
-    env = {**os.environ, "HWA_CONFIG": str(tmp / "config.json"), "HWA_SENT_LOG": str(tmp / "sent.json"), "HWA_USERS": str(tmp / "users.json"), "HWA_SETUP_HASH": setup_hash(SETUP_PW), "HWA_PORT": str(PORT)}
+    env = {**os.environ, "HWA_CACHE": str(tmp / "cache"), "HWA_CONFIG": str(tmp / "config.json"), "HWA_SENT_LOG": str(tmp / "sent.json"), "HWA_USERS": str(tmp / "users.json"), "HWA_SETUP_HASH": setup_hash(SETUP_PW), "HWA_PORT": str(PORT)}
     proc = subprocess.Popen([sys.executable, str(ROOT / "helper" / "server.py")], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -122,6 +160,7 @@ def login(page: Page, name: str, email: str, pw: str):
     if not (ART / "00-anmeldung.png").exists():
         page.screenshot(path=str(ART / "00-anmeldung.png"))
     page.get_by_label("Name").fill(name)
+    expect(page.get_by_label("E-Mail-Adresse")).to_have_value("medien@grundrechtsinitiative.ch")
     page.get_by_label("E-Mail-Adresse").fill(email)
     page.get_by_label("Passwort").fill(pw)
     page.locator("main.welcome button[type=submit]").click()
@@ -142,6 +181,7 @@ def main():
         print("dist fehlt – bitte zuerst npm run build")
         sys.exit(2)
     tmp = Path(tempfile.mkdtemp())
+    dav = start_kdrive(tmp)
     helper = start_helper(tmp)
     console_errors: list[str] = []
     try:
@@ -153,11 +193,12 @@ def main():
             page.on("console", lambda m: m.type == "error" and console_errors.append(m.text))
             page.on("pageerror", lambda e: console_errors.append(str(e)))
             run_main_flow(page, tmp)
-            run_sync_flow(browser, page, tmp)
+            run_shared_flow(browser, page, tmp)
             run_real_sources(page, tmp)
             browser.close()
     finally:
         helper.terminate()
+        globals()["_DAV_SERVER"].shutdown()
     ok = sum(1 for r in results if r[1])
     print(f"\n{ok}/{len(results)} Testschritte erfolgreich")
     relevant = [e for e in console_errors if "favicon" not in e and "net::ERR" not in e and "Failed to load resource" not in e]
@@ -182,7 +223,7 @@ def run_main_flow(page: Page, tmp: Path):
         login(page, *MASTER, SETUP_PW)
         expect(page.get_by_role("heading", name="Persönliches Konto anlegen")).to_be_visible()
         page.get_by_label("Ihr Name").fill("Admin")
-        page.get_by_label("Ihre E-Mail-Adresse").fill(USER[1])
+        expect(page.get_by_label("E-Mail-Adresse für die Anmeldung")).to_have_value(USER[1])
         page.get_by_label("Neues Passwort", exact=True).fill(OWN_PW)
         page.get_by_label("Neues Passwort wiederholen").fill(OWN_PW)
         page.get_by_role("button", name="Konto anlegen und starten").click()
@@ -196,7 +237,27 @@ def run_main_flow(page: Page, tmp: Path):
         page.get_by_label("Neues Passwort wiederholen").fill(OWN_PW)
         page.screenshot(path=str(ART / "00-konto-anlegen.png"))
         page.get_by_role("button", name="Konto anlegen und starten").click()
+        # Ohne kDrive keine Daten: zuerst mit dem eigenen Infomaniak-Konto verbinden
+        expect(page.get_by_role("heading", name="Mit kDrive verbinden")).to_be_visible()
+        page.screenshot(path=str(ART / "00-kdrive-verbinden.png"))
+        expect(page.get_by_label("Über die kDrive-App (empfohlen)")).to_be_checked()
+        connect_local(page, str(tmp / "gibt-es-nicht"))
+        expect(page.get_by_role("alert")).to_contain_text("existiert auf diesem Computer nicht")
+        page.get_by_label("Direkt per WebDAV (nur kSuite Pro)").check()
+        expect(page.get_by_label("E-Mail des gemeinsamen Infomaniak-Kontos")).to_have_value("info@autokratie.ch")
+        connect_kdrive(page, "falsches-App-Passwort")
+        expect(page.get_by_role("alert")).to_contain_text("kDrive-Anmeldung abgelehnt")
+        # Verbinden über den Ordner der kDrive-App (übergeordneter Ordner genügt, der Helfer sucht darin)
+        connect_local(page, str(tmp / "kdrive"))
+        # erstes Verbinden: das neue Profil liegt erst lokal → auf das kDrive übertragen
+        dlg = page.get_by_role("dialog", name="Daten dieses Computers übernehmen?")
+        expect(dlg).to_contain_text("Profile: 1")
+        dlg.get_by_role("button", name="Auf das kDrive übertragen").click()
+        expect(page.locator(".toasts")).to_contain_text("auf das kDrive übertragen")
         expect(page.get_by_role("heading", name="Guten Tag, Eva")).to_be_visible()
+        cfg = (tmp / "config.json").read_text()
+        assert fake_webdav.PASSWORD not in cfg, "App-Passwort im Klartext in config.json!"
+        assert (kdrive_dir(tmp) / "Daten" / "users").is_dir() and len(list((kdrive_dir(tmp) / "Daten" / "users").glob("*.json"))) == 1, "Profil nicht auf dem kDrive"
         assert SETUP_PW not in (ROOT / "dist" / "app.js").read_text(), "Einrichtungspasswort im Quellcode!"
         users_json = (tmp / "users.json").read_text()
         assert SETUP_PW not in users_json and OWN_PW not in users_json, "Passwort im Klartext gespeichert!"
@@ -367,24 +428,17 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.get_by_text("Suche in der Schweiz", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Suche in der Schweiz starten")).to_be_visible()
         page.screenshot(path=str(ART / "mediensuche-schweiz.png"))
-        # Zwei alte Treffer der früheren Suche (Bing/Google) einspielen und die einmalige Bereinigung erneut auslösen
-        page.evaluate("""() => new Promise((ok, ko) => {
-          const r = indexedDB.open('heimat-und-werte');
-          r.onerror = () => ko(r.error);
-          r.onsuccess = () => {
-            const tx = r.result.transaction('media', 'readwrite');
-            const now = new Date().toISOString();
-            for (const [id, origin, url] of [['alt-1', 'bing', 'https://www.spiegel.de/x'], ['alt-2', 'google', 'https://news.google.com/rss/articles/y']])
-              tx.objectStore('media').put({ id, createdAt: now, updatedAt: now, url, title: 'Alter Suchtreffer ' + id, source: 'alt', origin, query: 'EU', state: { leserbrief: 'offen', kommentar: 'offen' } });
-            tx.oncomplete = () => { r.result.close(); ok(); };
-            tx.onerror = () => ko(tx.error);
-          };
-        })""")
+        # Zwei alte Treffer der früheren Suche (Bing/Google) auf das kDrive legen und die einmalige Bereinigung erneut auslösen
+        now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+        for rid, origin, url in (("alt-1", "bing", "https://www.spiegel.de/x"), ("alt-2", "google", "https://news.google.com/rss/articles/y")):
+            (kdrive_dir(tmp) / "Daten" / "media" / f"{rid}.json").write_text(json.dumps({"id": rid, "createdAt": now, "updatedAt": now, "url": url, "title": "Alter Suchtreffer " + rid, "source": "alt", "origin": origin, "query": "EU", "state": {"leserbrief": "offen", "kommentar": "offen"}}))
         page.evaluate("() => localStorage.removeItem('hwa.mediensuche.zurueckgesetzt.2026-12-16')")
         page.reload()
         expect(page.locator(".toasts")).to_contain_text("2 bisherige Suchergebnisse gelöscht")
         expect(page.get_by_text("Alter Suchtreffer")).to_have_count(0)
         expect(page.get_by_text("Bundesrat verabschiedet Botschaft")).to_be_visible()
+        purged = json.loads((kdrive_dir(tmp) / "Daten" / "media" / "alt-1.json").read_text())
+        assert purged.get("purgedAt"), "Löschung nicht auf dem kDrive"
         expect(page.get_by_text("Wetter im November")).to_be_visible()
         # nur einmal je Computer
         page.reload()
@@ -658,7 +712,7 @@ def run_main_flow(page: Page, tmp: Path):
         page.locator(".dropzone input[type=file]").set_input_files(str(png))
         expect(page.locator(".toasts")).to_contain_text("in der Bilddatenbank gespeichert")
         expect(page.get_by_text("2 Bild(er)", exact=True)).to_be_visible()
-        assert (tmp / "Quellenordner" / "Bilder" / "motiv.png").exists(), "Bild nicht im Ordner «Bilder» gespeichert"
+        assert (kdrive_dir(tmp) / "Quellen" / "Bilder" / "motiv.png").exists(), "Bild nicht im Ordner «Bilder» auf dem kDrive gespeichert"
         page.goto(BASE + "/#/bildgenerator")  # alte Adresse
         expect(page.get_by_role("heading", name="Bilddatenbank", exact=True)).to_be_visible()
         page.screenshot(path=str(ART / "13-bilddatenbank.png"), full_page=True)
@@ -669,7 +723,7 @@ def run_main_flow(page: Page, tmp: Path):
         page.get_by_role("dialog").get_by_role("button", name="Entfernen").click()
         page.get_by_role("dialog").get_by_role("button", name="Entfernen").last.click()
         expect(page.locator(".toasts")).to_contain_text("_Papierkorb")
-        assert (tmp / "Quellenordner" / "Bilder" / "_Papierkorb" / "motiv.png").exists()
+        assert (kdrive_dir(tmp) / "Quellen" / "Bilder" / "_Papierkorb" / "motiv.png").exists()
         expect(page.get_by_text("1 Bild(er)", exact=True)).to_be_visible()
         # LinkedIn: Bild aus der Bilddatenbank wählen
         page.goto(BASE + "/#/linkedin?neu=1")
@@ -868,11 +922,12 @@ def run_main_flow(page: Page, tmp: Path):
         page.goto(BASE + "/#/einstellungen?tab=sicherung")
         with page.expect_download() as dl:
             page.get_by_role("button", name="Datensicherung jetzt erstellen").click()
-        z = tmp / "sicherung.zip"
+        assert dl.value.suggested_filename.endswith(".json"), dl.value.suggested_filename
+        z = tmp / "sicherung.json"
         dl.value.save_as(z)
-        zf = zipfile.ZipFile(z)
-        assert {"manifest.json", "data.json"} <= set(zf.namelist())
-        assert any(n.startswith("files/") for n in zf.namelist()), "Bild fehlt in der Sicherung"
+        backup = json.loads(z.read_text())
+        assert backup["format"] == "pr-assistent-sicherung" and backup["manifest"]["kind"] == "backup"
+        assert any(f.get("_blob") for f in backup["data"]["files"]), "Bild fehlt in der Sicherung"
         # Datensatz löschen, dann Sicherung zurückspielen
         page.goto(BASE + "/#/kontakte")
         page.locator("tr", has_text="Carla Neu").click(button="right")
@@ -882,11 +937,13 @@ def run_main_flow(page: Page, tmp: Path):
         page.locator(".dropzone input[type=file]").set_input_files(str(z))
         dlg = page.get_by_role("dialog")
         expect(dlg).to_contain_text("Datensicherung von")
-        dlg.get_by_role("button", name="Alle Daten ersetzen").click()
+        dlg.get_by_role("button", name="Sicherung wiederherstellen").click()
         page.wait_for_load_state("load")
         page.wait_for_timeout(1200)
         page.goto(BASE + "/#/kontakte")
         expect(page.locator("table.data tbody tr")).to_have_count(3)
+        carla = [json.loads(f.read_text()) for f in (kdrive_dir(tmp) / "Daten" / "contacts").glob("*.json")]
+        assert any(c["name"] == "Carla Neu" and not c.get("deletedAt") for c in carla), "Wiederherstellung nicht auf dem kDrive"
         page.goto(BASE + "/#/einstellungen?tab=datenbank")
         expect(page.locator("table.data")).to_contain_text("Vor Wiederherstellung einer Datensicherung")
         page.goto(BASE + "/#/tournee")
@@ -948,14 +1005,11 @@ def run_real_sources(page: Page, tmp: Path):
 
     @step("Echter Quellenordner: Word + PDF als Grundpositionen, Excel-Versandliste mit Blättern Politik und Medien")
     def _(page):
-        real = tmp / "Echt"
-        shutil.copytree(REAL_SRC, real)
-        (real / "Bilder").mkdir(exist_ok=True)
-        page.goto(BASE + "/#/admin")
-        page.get_by_role("button", name="Zugangsdaten & Schnittstellen").click()
-        page.get_by_label("Quellenordner", exact=True).fill(str(real))
-        page.locator(".btn.primary", has_text="Speichern").click()
-        expect(page.locator(".toasts")).to_contain_text("Zugangsdaten gespeichert")
+        # Kopie des echten Quellenordners ersetzt den Test-Quellenordner auf dem Test-kDrive
+        q = kdrive_dir(tmp) / "Quellen"
+        shutil.rmtree(q)
+        shutil.copytree(REAL_SRC, q)
+        (q / "Bilder").mkdir(exist_ok=True)
         page.goto(BASE + "/#/artikel")
         page.get_by_role("button", name="Aus Quellenordner aktualisieren").click()
         expect(page.locator(".toasts")).to_contain_text("2 neu", timeout=30000)
@@ -996,68 +1050,76 @@ def run_real_sources(page: Page, tmp: Path):
     _(page)
 
 
-def run_sync_flow(browser, page_a: Page, tmp: Path):
-    print("Synchronisation zwischen zwei Computern")
+def run_shared_flow(browser, page_a: Page, tmp: Path):
+    print("Gemeinsame Daten: zwei Personen, ein kDrive")
 
-    @step("Synchronisation: Export A → Import B, Zusammenführung")
+    @step("kDrive: zweiter Computer sieht dieselben Daten, Änderungen kommen an, gleichzeitiges Bearbeiten, nur lesen ohne Verbindung")
     def _(page_a):
         page_a.goto(BASE + "/#/einstellungen?tab=sync")
-        with page_a.expect_download() as dl:
-            page_a.get_by_role("button", name="Synchronisationsdatei erstellen").click()
-        sa = tmp / "sync-a.zip"
-        dl.value.save_as(sa)
-        # Computer B = eigener Browser-Speicher
+        expect(page_a.locator(".kv")).to_contain_text("verbunden")
+        expect(page_a.locator(".kv")).to_contain_text("PR_Assistent_Datenbank")
+        page_a.screenshot(path=str(ART / "07-kdrive-einstellungen.png"), full_page=True)
+        # Computer B = eigener Browser-Speicher, gleicher Helfer und gleiches kDrive
         ctx_b = browser.new_context(accept_downloads=True, locale="de-CH", timezone_id="Europe/Zurich", viewport={"width": 1280, "height": 860})
         b = ctx_b.new_page()
         login(b, "Eva Beispiel", USER[1], "Blauer-Himmel-2026")
         expect(b.get_by_role("heading", name="Guten Tag, Eva")).to_be_visible()
-        b.goto(BASE + "/#/einstellungen?tab=sync")
-        b.locator(".dropzone input[type=file]").set_input_files(str(sa))
-        b.get_by_role("dialog").get_by_role("button", name="Zusammenführen").click()
-        expect(b.locator(".toasts")).to_contain_text("Synchronisiert:")
         b.goto(BASE + "/#/kontakte")
-        expect(b.locator("table.data tbody tr")).to_have_count(3)
-        # B ändert Anna, A ändert Anna anders → Konflikt; B ergänzt neuen Kontakt
+        expect(b.locator("table.data tbody tr")).to_have_count(3)  # ohne Import, direkt vom kDrive
+        # B ändert Carla und legt Dora an
         b.locator("tr", has_text="Carla Neu").dblclick()
         b.get_by_role("dialog").get_by_label("Bemerkung").fill("Von Laptop")
         b.get_by_role("dialog").get_by_role("button", name="Speichern").click()
+        expect(b.locator(".toasts")).to_contain_text("Kontakt gespeichert")
         b.get_by_role("button", name="Zusätzlicher Kontakt").click()
         dlg = b.get_by_role("dialog")
         dlg.get_by_label("Name").fill("Dora Laptop")
         dlg.get_by_label("E-Mail").fill("dora@example.ch")
         dlg.get_by_role("button", name="Speichern").click()
-        b.goto(BASE + "/#/einstellungen?tab=sync")
-        with b.expect_download() as dl:
-            b.get_by_role("button", name="Synchronisationsdatei erstellen").click()
-        sb = tmp / "sync-b.zip"
-        dl.value.save_as(sb)
-
+        expect(b.locator("table.data tbody tr")).to_have_count(4)
+        # A hat Carla noch im alten Stand und ändert sie ebenfalls → Konflikt
         page_a.goto(BASE + "/#/kontakte")
         page_a.locator("tr", has_text="Carla Neu").dblclick()
         page_a.get_by_role("dialog").get_by_label("Bemerkung").fill("Vom Büro")
         page_a.get_by_role("dialog").get_by_role("button", name="Speichern").click()
+        expect(page_a.locator(".toasts")).to_contain_text("inzwischen von jemand anderem geändert")
+        page_a.keyboard.press("Escape")
         page_a.goto(BASE + "/#/einstellungen?tab=sync")
-        page_a.locator(".dropzone input[type=file]").set_input_files(str(sb))
-        page_a.get_by_role("dialog").get_by_role("button", name="Zusammenführen").click()
-        expect(page_a.locator(".toasts")).to_contain_text("Synchronisiert:")
-        msg = page_a.locator(".toasts").inner_text()
-        print("    Meldung:", msg.replace("\n", " "))
-        assert "1 neu" in msg and "1 Konflikte" in msg, msg  # neuer Kontakt; Profil derselben Person ohne Konflikt
         expect(page_a.get_by_role("heading", name="Konflikte (1)")).to_be_visible()
-        expect(page_a.locator(".diff")).to_contain_text("Bemerkung")
+        expect(page_a.locator(".diff")).to_contain_text("Vom Büro")
         expect(page_a.locator(".diff")).to_contain_text("Von Laptop")
-        page_a.screenshot(path=str(ART / "07-sync-konflikt.png"), full_page=True)
-        page_a.get_by_role("button", name="Importierte übernehmen").click()
+        page_a.screenshot(path=str(ART / "07-kdrive-konflikt.png"), full_page=True)
+        page_a.get_by_role("button", name="Meine Fassung speichern").click()
         expect(page_a.get_by_role("heading", name="Konflikte (1)")).to_have_count(0)
+        # A sieht Dora (Änderung von B) nach dem Abgleich; B sieht die Fassung von A
+        page_a.get_by_role("button", name="Jetzt abgleichen").click()
         page_a.goto(BASE + "/#/kontakte")
         expect(page_a.locator("table.data tbody tr")).to_have_count(4)
-        page_a.get_by_role("button", name="Spalten").click()
-        page_a.get_by_role("dialog").get_by_label("Bemerkung").check()
-        page_a.get_by_role("button", name="Fertig").click()
-        expect(page_a.locator("tr", has_text="Carla Neu")).to_contain_text("Von Laptop")
-        # Synchronisationshistorie
-        page_a.goto(BASE + "/#/einstellungen?tab=sync")
-        expect(page_a.locator("table.data")).to_contain_text("Import (Zusammenführung)")
+        b.goto(BASE + "/#/einstellungen?tab=sync")
+        b.get_by_role("button", name="Jetzt abgleichen").click()
+        b.goto(BASE + "/#/kontakte")
+        b.get_by_role("button", name="Spalten").click()
+        b.get_by_role("dialog").get_by_label("Bemerkung").check()
+        b.get_by_role("button", name="Fertig").click()
+        expect(b.locator("tr", has_text="Carla Neu")).to_contain_text("Vom Büro")
+        on_disk = [json.loads(f.read_text()) for f in (kdrive_dir(tmp) / "Daten" / "contacts").glob("*.json")]
+        assert any(c["name"] == "Dora Laptop" for c in on_disk) and any(c.get("notes") == "Vom Büro" for c in on_disk), "kDrive-Stand falsch"
+        # Ordner nicht erreichbar (kDrive-App aus, Laufwerk fehlt) → nur lesen; Speichern wird abgelehnt; danach wieder verbunden
+        (tmp / "kdrive").rename(tmp / "kdrive-weg")
+        b.goto(BASE + "/#/einstellungen?tab=sync")
+        b.get_by_role("button", name="Jetzt abgleichen").click()
+        expect(b.locator(".alert", has_text="Nur lesen")).to_be_visible(timeout=40000)
+        b.goto(BASE + "/#/kontakte")
+        b.locator("tr", has_text="Dora Laptop").dblclick()
+        b.get_by_role("dialog").get_by_label("Bemerkung").fill("Offline geändert")
+        b.get_by_role("dialog").get_by_role("button", name="Speichern").click()
+        expect(b.locator(".toasts")).to_contain_text("Nur lesen")
+        b.keyboard.press("Escape")
+        b.screenshot(path=str(ART / "07-kdrive-nur-lesen.png"), full_page=True)
+        (tmp / "kdrive-weg").rename(tmp / "kdrive")
+        b.locator(".alert", has_text="Nur lesen").get_by_role("button", name="Erneut versuchen").click()
+        expect(b.locator(".alert", has_text="Nur lesen")).to_have_count(0, timeout=20000)
+        assert not any(c.get("notes") == "Offline geändert" for c in (json.loads(f.read_text()) for f in (kdrive_dir(tmp) / "Daten" / "contacts").glob("*.json")))
         ctx_b.close()
     _(page_a)
 

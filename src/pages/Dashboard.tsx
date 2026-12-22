@@ -9,6 +9,7 @@ import { isOpen, planAlerts } from '../lib/newsplan';
 import { PLAN_STATUS_LABEL } from '../lib/types';
 import { isOverdue } from '../lib/requests';
 import { fmtDate, fmtDateTime } from '../lib/util';
+import { useShared } from '../components/KDrive';
 
 export function Dashboard() {
   const drafts = useLive<Draft>('drafts', isActive).data;
@@ -41,7 +42,7 @@ export function Dashboard() {
   const mediaDone = media.reduce((n, m) => n + (m.state.leserbrief !== 'offen' ? 1 : 0) + (m.state.kommentar !== 'offen' ? 1 : 0), 0);
   const recent = [...drafts].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const activity = [...log].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
-  const lastSync = [...sync].filter((s) => s.kind === 'import' || s.kind === 'export').sort((a, b) => b.at.localeCompare(a.at))[0];
+  const shared = useShared();
   const backupDue = interval > 0 && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > interval * 86400000);
   const openMedia = (k: 'leserbrief' | 'kommentar') => media.filter((m) => m.state[k] === 'offen').length;
 
@@ -82,7 +83,7 @@ export function Dashboard() {
             <div className="alert warn">
               <LuTriangleAlert aria-hidden />
               <div className="grow">
-                <strong>{conflicts.length} Synchronisationskonflikt(e)</strong> warten auf Ihre Entscheidung.
+                <strong>{conflicts.length} Konflikt(e)</strong> beim gleichzeitigen Bearbeiten warten auf Ihre Entscheidung.
               </div>
               <a className="btn sm" href="#/einstellungen?tab=sync">
                 Konflikte lösen
@@ -252,15 +253,15 @@ export function Dashboard() {
           </section>
           <section className="card card-pad" aria-labelledby="d-sys">
             <h2 id="d-sys" style={{ marginBottom: 10 }}>
-              Synchronisation & Sicherung
+              kDrive & Sicherung
             </h2>
             <div className="stack small">
               <div className="row">
                 <LuFolderSync aria-hidden />
                 <span className="grow" style={{ flex: 1 }}>
-                  Letzte Synchronisation
+                  Gemeinsame Daten
                 </span>
-                <strong>{lastSync ? fmtDateTime(lastSync.at) : 'noch nie'}</strong>
+                <strong>{shared.active ? (shared.online ? `verbunden${shared.lastPullAt ? `, ${fmtDateTime(shared.lastPullAt)}` : ''}` : 'nur lesen') : 'nicht verbunden'}</strong>
               </div>
               <div className="row">
                 <LuDatabase aria-hidden />
@@ -272,7 +273,7 @@ export function Dashboard() {
               </div>
               <div className="row">
                 <a className="btn sm" href="#/einstellungen?tab=sync">
-                  Synchronisieren
+                  kDrive
                 </a>
                 <a className="btn sm" href="#/einstellungen?tab=sicherung">
                   Sichern

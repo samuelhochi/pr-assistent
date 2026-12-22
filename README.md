@@ -13,17 +13,40 @@ Lokal, offline nutzbar, **ohne automatische KI-Funktionen** – Gestaltung im St
 ### Erster Start und Anmeldung (ein Computer, ein Benutzer)
 
 1. `helper\Helfer starten.bat` starten; der Browser öffnet http://127.0.0.1:8765.
-2. Beim ersten Öffnen auf diesem Computer mit dem **Einrichtungszugang** anmelden: Name `Admin`, E-Mail `info@grundrechtsinitiative.ch` und das gemeinsame Einrichtungspasswort (wird intern weitergegeben, steht nicht im Code).
-3. Die App verlangt sofort ein **persönliches Konto**: eigener Name, eigene E-Mail-Adresse, eigenes Passwort (mind. 12 Zeichen, Gross-/Kleinbuchstaben, Ziffer).
+2. Beim ersten Öffnen auf diesem Computer mit dem **Einrichtungszugang** anmelden: Name `Admin`, E-Mail `medien@grundrechtsinitiative.ch` und das gemeinsame Einrichtungspasswort (wird intern weitergegeben, steht nicht im Code).
+3. Die App verlangt sofort ein **persönliches Konto**: eigener Name und eigenes Passwort; die E-Mail-Adresse `medien@grundrechtsinitiative.ch` ist für alle gleich. Passwort (mind. 12 Zeichen, Gross-/Kleinbuchstaben, Ziffer).
 4. Ab jetzt meldet man sich auf diesem Computer nur noch mit dem persönlichen Konto an. Die Anmeldung als Admin ist hier nicht mehr möglich.
+5. **kDrive-App** installieren (https://faq.infomaniak.com/2374), mit dem gemeinsamen Konto `info@autokratie.ch` anmelden und den Ordner `PR_Assistent_Datenbank` synchronisieren (am besten «immer auf diesem Gerät behalten»).
+6. **Mit kDrive verbinden** (einmal pro Computer): «Über die kDrive-App» wählen und auf «Mit kDrive verbinden» klicken. Der Helfer sucht den Ordner im kDrive-Ordner des Benutzers selbst; sonst den Pfad aus dem Explorer einfügen. Auf einem Computer mit bisherigen Daten fragt die App einmal, ob diese auf das kDrive übertragen werden sollen.
 
-Alle Benutzer haben dieselben Rechte (keine Rollen). Name, E-Mail und Passwort ändern unter **Admin › Mein Konto**.
+Alle Benutzer haben dieselben Rechte (keine Rollen). Name und Passwort ändern unter **Admin › Mein Konto**.
 
 Passwort vergessen? Helfer beenden, `helper/users.json` löschen, Helfer neu starten und den Computer mit dem Einrichtungszugang neu einrichten – die Anwendungsdaten bleiben erhalten.
 
+## Gemeinsame Daten auf dem kDrive
+
+Alle Daten liegen im kDrive der Grundrechtsinitiative (Ordner der Organisation › Teilprojekte › PR:Marketing › PR_Assistent › **PR_Assistent_Datenbank**). Alle Personen sehen dieselben Daten.
+
+```
+PR_Assistent_Datenbank/
+  Daten/<Bereich>/<id>.json      ein Eintrag pro Datei (Kontakte, Entwürfe, Medien, …)
+  Daten/files/<id>.bin           Inhalt hochgeladener Dateien
+  Quellen/Grundpositionen, Quellen/EMail_Versand_Liste, Quellen/Bilder
+```
+
+- **Standard: über die kDrive-App.** Die Desktop-App synchronisiert den Ordner auf jeden Computer; der lokale **Helfer** liest und schreibt ihn dort (Pfad in `helper/config.json`). Funktioniert mit jedem kSuite-Abo.
+- **Alternative: WebDAV** (nur kSuite Pro/Enterprise) mit dem gemeinsamen Infomaniak-Konto (`https://<kDrive-ID>.connect.kdrive.infomaniak.com`). Das App-Passwort steht nur geschützt in `helper/config.json` (unter Windows mit DPAPI an das Windows-Konto gebunden).
+- **Speichern** geht in den gemeinsamen Ordner. Änderungen der anderen erscheinen, sobald die kDrive-App sie synchronisiert hat – spätestens beim nächsten Abgleich (alle 30 Sekunden und beim Zurückkehren ins Fenster). Konfliktkopien der kDrive-App werden ignoriert.
+- **Gleichzeitiges Bearbeiten:** Hat jemand denselben Eintrag inzwischen geändert, wird dessen Fassung übernommen; die eigene erscheint unter **Einstellungen › kDrive › Konflikte** zur Entscheidung.
+- **Ohne Verbindung** (Ordner nicht erreichbar): nur lesen (letzter Stand). Speichern ist gesperrt, bis die Verbindung wieder steht.
+- Jeder Computer behält eine Kopie zum schnellen Lesen (Browser-Datenbank, `helper/cache/`). Der eigene Login, der eigene Tresor-Schlüssel und das Änderungsprotokoll bleiben lokal.
+- **Datensicherung:** Einstellungen › Datensicherung erstellt eine JSON-Datei mit allen Daten und Bildern auf dem eigenen Computer. Ein Austausch per ZIP-Datei gibt es nicht mehr.
+
+WebDAV ist bei Infomaniak im kSuite Free und Standard nicht enthalten – deshalb ist der Weg über die kDrive-App der Standard.
+
 ## Quellenordner
 
-Grundlage der ganzen Kommunikation ist der Ordner `Quellenordner` neben dem Programmordner (anderer Pfad: **Admin › Zugangsdaten › Quellenordner**). Die Dateien werden dort gepflegt; die App liest sie über den lokalen Helfer beim Anmelden, alle 10 Minuten und auf Knopfdruck.
+Der Quellenordner liegt im kDrive unter `PR_Assistent_Datenbank/Quellen`. Den bisherigen lokalen Ordner kopiert **Einstellungen › kDrive › Lokalen Quellenordner auf das kDrive kopieren** einmal hinüber (vorhandene Dateien werden nie überschrieben). Die App liest ihn über den lokalen Helfer beim Anmelden, alle 10 Minuten und auf Knopfdruck.
 
 | Unterordner | Inhalt | In der App |
 | --- | --- | --- |
@@ -64,8 +87,8 @@ Schriften: DM Sans liegt in `public/fonts` (SIL Open Font License). **Unbounded*
 - **Passwortschutz und Benutzerverwaltung:** Anmeldung mit Name, E-Mail und Passwort; PBKDF2-Hashes; Sperre nach Fehlversuchen; Rollen (Administrator, Redaktion, Nur lesen) und Freigaben je Bereich; automatische Abmeldung nach 60 Minuten.
 - **E-Mail-Signatur** mit Bildern und Logos, automatisch in E-Mails und Leserbriefen.
 - **Änderungsprotokoll** mit vorher/nachher, Benutzer, Zeitpunkt, Bemerkung – wird nie gekürzt.
-- **Synchronisation** zwischen Computern per ZIP-Datei: Drei-Wege-Abgleich, Duplikat- und Konflikterkennung, Löschungen, Historie.
-- **Datensicherung** (ZIP inkl. Bilder), Wiederherstellung, Erinnerung, Wiederherstellungspunkte vor kritischen Vorgängen, Archiv, Papierkorb.
+- **Gemeinsame Daten auf dem kDrive** für alle Personen, mit Konflikterkennung und «nur lesen» ohne Verbindung.
+- **Datensicherung** (JSON inkl. Bilder), Wiederherstellung, Erinnerung, Wiederherstellungspunkte vor kritischen Vorgängen, Archiv, Papierkorb.
 - **Import/Export:** JSON, CSV, Excel (XLSX), PDF, ZIP – einzeln, Auswahl, gesamt.
 - **Dashboard** und **Statistik** (Kennzahlen, Balken, Linien, Kreis, Ring, Fortschritt, Vergleiche; Filter nach Zeitraum, Benutzer, Bereich, Status, Medienquelle; Export PDF/Excel).
 - **Bedienung:** globale Suche (Strg+K), Filter, Sortierung, Mehrfachauswahl, Massenbearbeitung, Spaltenauswahl, Kontextmenüs, Tastenkürzel, Drag-and-drop, Rückgängig/Wiederholen.
@@ -89,7 +112,7 @@ Browser dürfen keine E-Mails versenden und keine fremden Feeds lesen. Das erled
 ## Mehrere Computer
 
 - Die Konten liegen in `helper/users.json` des jeweiligen Computers. Für denselben Zugang auf einem zweiten Computer den ganzen Programmordner **inklusive** `helper/users.json` und `helper/config.json` einmalig kopieren (USB-Stick, nicht per E-Mail).
-- Die Anwendungsdaten gleichen Sie über *Einstellungen › Synchronisation* ab (ZIP-Datei, Zusammenführung mit Konfliktanzeige).
+- Die Anwendungsdaten kommen automatisch vom kDrive; alle verbinden sich mit dem gemeinsamen Infomaniak-Konto.
 
 ## Entwicklung
 

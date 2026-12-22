@@ -1832,3 +1832,17 @@ button.kpi {
   font-weight: 500;
   letter-spacing: -0.02em;
 }
+
+/* ---------- Version 2.5: kDrive ---------- */
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.kv dt {
+  color: var(--muted);
+}
+.kv dd {
+  margin: 0;
+}

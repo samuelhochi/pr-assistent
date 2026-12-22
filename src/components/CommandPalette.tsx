@@ -32,7 +32,7 @@ const COMMANDS: Hit[] = [
   { label: 'Social-Media-Accounts', kind: 'Befehl', to: '/social-media' },
   { label: 'Kontakt hinzufügen', kind: 'Befehl', to: '/kontakte?neu=1' },
   { label: 'Datensicherung erstellen', kind: 'Befehl', to: '/einstellungen?tab=sicherung' },
-  { label: 'Synchronisieren', kind: 'Befehl', to: '/einstellungen?tab=sync' },
+  { label: 'kDrive (gemeinsame Daten)', kind: 'Befehl', to: '/einstellungen?tab=sync' },
   { label: 'Statistik öffnen', kind: 'Befehl', to: '/statistik' },
   { label: 'Änderungsverlauf', kind: 'Befehl', to: '/verlauf' },
   { label: 'Papierkorb', kind: 'Befehl', to: '/papierkorb' },

@@ -2,10 +2,11 @@
 Benutzerkonten und Anmeldung für den lokalen Helfer.
 
 - Passwörter nur als PBKDF2-SHA256-Hash (310 000 Iterationen, Salt je Konto).
+- Alle melden sich mit derselben E-Mail-Adresse an (SHARED_EMAIL); Name und Passwort sind persönlich.
 - Anmeldung nur, wenn Name, E-Mail-Adresse und Passwort übereinstimmen.
 - Sperre nach wiederholten Fehlversuchen, Sitzungen mit Ablaufzeit.
 - Ein Computer, ein Benutzer: Beim ersten Öffnen meldet man sich mit dem gemeinsamen Einrichtungs-
-  zugang (Admin, info@grundrechtsinitiative.ch) an und legt sofort das eigene persönliche Konto an.
+  zugang (Admin, medien@grundrechtsinitiative.ch) an und legt sofort das eigene persönliche Konto an.
   Danach ist die Anmeldung als Admin auf diesem Computer nicht mehr möglich.
 - Das Einrichtungspasswort steht nicht im Quellcode, nur sein PBKDF2-Hash (SETUP_HASH).
 - Alle Benutzer haben dieselben Rechte (keine Rollen).
@@ -35,7 +36,9 @@ SETUP_TTL = 30 * 60
 # Hash des gemeinsamen Einrichtungspassworts (PBKDF2-SHA256). Für Tests über HWA_SETUP_HASH ersetzbar.
 SETUP_HASH = os.environ.get("HWA_SETUP_HASH") or "pbkdf2_sha256$310000$Y9Bml/NGjrvm3iuLBgc8KA==$AY3ZWQcEGMxijmLwvFCu4Knpq6PVrY98u+vnoWmTbis="
 MASTER_NAME = "Admin"
-MASTER_EMAIL = "info@grundrechtsinitiative.ch"
+# Gemeinsame Login-Adresse für alle Benutzer und den Einrichtungszugang.
+SHARED_EMAIL = "medien@grundrechtsinitiative.ch"
+MASTER_EMAIL = SHARED_EMAIL
 AREAS = ("kommunikation", "initiative", "medienanfragen", "tournee", "innovation", "bildgenerator", "daten")
 
 _lock = threading.RLock()
@@ -138,6 +141,12 @@ def _is_setup_identity(name: str, email: str) -> bool:
     return _norm(name) == _norm(MASTER_NAME) and (email or "").strip().lower() == MASTER_EMAIL
 
 
+def _email_ok(u: dict, email: str) -> bool:
+    """Gemeinsame Adresse; die früher hinterlegte persönliche Adresse gilt nur noch bis zur nächsten Anmeldung."""
+    e = (email or "").strip().lower()
+    return e == SHARED_EMAIL or e == (u.get("email") or "").lower()
+
+
 def _new_session(uid: str) -> str:
     token = secrets.token_urlsafe(32)
     _sessions[token] = {"userId": uid, "exp": time.time() + SESSION_TTL}
@@ -158,7 +167,7 @@ def login(name: str, email: str, password: str, client: str = "") -> dict:
             ok = verify_password(password or "", SETUP_HASH)
             if not ok or not _is_setup_identity(name, email):
                 _fails[key].append(time.time())
-                raise AuthError("Anmeldung fehlgeschlagen. Beim ersten Öffnen bitte mit dem Einrichtungszugang (Name «Admin», E-Mail info@grundrechtsinitiative.ch und Einrichtungspasswort) anmelden.", 401)
+                raise AuthError(f"Anmeldung fehlgeschlagen. Beim ersten Öffnen bitte mit dem Einrichtungszugang (Name «Admin», E-Mail {SHARED_EMAIL} und Einrichtungspasswort) anmelden.", 401)
             _fails.pop(key, None)
             token = secrets.token_urlsafe(32)
             _setup_tokens[token] = time.time() + SETUP_TTL
@@ -166,25 +175,24 @@ def login(name: str, email: str, password: str, client: str = "") -> dict:
         if _is_setup_identity(name, email) and _norm(u["name"]) != _norm(name):
             raise AuthError(f"Auf diesem Computer ist bereits ein persönliches Konto eingerichtet. Die Anmeldung als Admin ist nicht mehr möglich – bitte mit Name, E-Mail-Adresse und Passwort von «{u['name']}» anmelden.", 403)
         ok = verify_password(password or "", u["hash"])
-        if not ok or _norm(u["name"]) != _norm(name) or u["email"].lower() != (email or "").strip().lower():
+        if not ok or _norm(u["name"]) != _norm(name) or not _email_ok(u, email):
             _fails[key].append(time.time())
-            raise AuthError("Anmeldung fehlgeschlagen: Name, E-Mail-Adresse und Passwort stimmen nicht überein.", 401)
+            raise AuthError(f"Anmeldung fehlgeschlagen: Name, E-Mail-Adresse ({SHARED_EMAIL}) und Passwort stimmen nicht überein.", 401)
         _fails.pop(key, None)
+        u["email"] = SHARED_EMAIL  # bestehende Konten auf die gemeinsame Adresse umstellen
         u["lastLogin"] = now()
         _save(users)
         return {"token": _new_session(u["id"]), "user": public(u)}
 
 
-def _validate_identity(name: str, email: str) -> tuple[str, str]:
+def _validate_identity(name: str, email: str = "") -> tuple[str, str]:
+    """Der Name ist persönlich, die E-Mail-Adresse ist für alle gleich (Eingabe wird ignoriert)."""
     n = " ".join((name or "").split())
-    e = (email or "").strip().lower()
     if not n:
         raise AuthError("Bitte Ihren Namen eingeben.")
     if _norm(n) == _norm(MASTER_NAME):
         raise AuthError("Bitte Ihren eigenen Namen verwenden, nicht «Admin».")
-    if "@" not in e or "." not in e.split("@")[-1] or " " in e:
-        raise AuthError("Bitte eine gültige E-Mail-Adresse eingeben.")
-    return n, e
+    return n, SHARED_EMAIL
 
 
 def complete_setup(token: str, name: str, email: str, password: str) -> dict:

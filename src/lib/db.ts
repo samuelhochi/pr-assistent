@@ -162,30 +162,71 @@ export async function get<T>(store: StoreName, id: string): Promise<T | undefine
   return wrap(db.transaction(store).objectStore(store).get(id)) as Promise<T | undefined>;
 }
 
-export async function put<T>(store: StoreName, value: T, silent = false): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(store, 'readwrite');
-  tx.objectStore(store).put(value);
-  await done(tx);
-  if (!silent) emit(store);
+// ---- Gemeinsame Daten (kDrive): Schreibzugriffe gehen zuerst an den Helfer ----
+/** Ergebnis des Schreib-Hakens: was lokal geschrieben wird (angenommene Fassungen bzw. aktuelle fremde Fassungen) und ggf. ein Fehler. */
+export interface WriteResult {
+  write: unknown[];
+  error?: Error;
+}
+type WriteHook = (store: StoreName, values: unknown[], force: boolean) => Promise<WriteResult>;
+type RemoveHook = (store: StoreName, id: string) => Promise<void>;
+let writeHook: WriteHook | null = null;
+let removeHook: RemoveHook | null = null;
+let forceDepth = 0;
+export function setWriteHooks(w: WriteHook | null, r: RemoveHook | null) {
+  writeHook = w;
+  removeHook = r;
+}
+/** Schreibt ohne Konfliktprüfung (z. B. Wiederherstellung einer Sicherung). */
+export async function forced<T>(fn: () => Promise<T>): Promise<T> {
+  forceDepth++;
+  try {
+    return await fn();
+  } finally {
+    forceDepth--;
+  }
 }
 
-export async function bulkPut<T>(store: StoreName, values: T[]): Promise<void> {
+/** Nur lokal schreiben (für Daten, die vom kDrive kommen). */
+export async function putLocal(store: StoreName, values: unknown[], silent = false): Promise<void> {
   if (!values.length) return;
   const db = await openDb();
   const tx = db.transaction(store, 'readwrite');
   const os = tx.objectStore(store);
   values.forEach((v) => os.put(v));
   await done(tx);
-  emit(store);
+  if (!silent) emit(store);
+}
+export async function removeLocal(store: StoreName, ids: string[], silent = false): Promise<void> {
+  if (!ids.length) return;
+  const db = await openDb();
+  const tx = db.transaction(store, 'readwrite');
+  const os = tx.objectStore(store);
+  ids.forEach((id) => os.delete(id));
+  await done(tx);
+  if (!silent) emit(store);
+}
+
+async function viaHook(store: StoreName, values: unknown[]): Promise<WriteResult> {
+  return writeHook ? writeHook(store, values, forceDepth > 0) : { write: values };
+}
+
+export async function put<T>(store: StoreName, value: T, silent = false): Promise<void> {
+  const r = await viaHook(store, [value]);
+  await putLocal(store, r.write, silent);
+  if (r.error) throw r.error;
+}
+
+export async function bulkPut<T>(store: StoreName, values: T[]): Promise<void> {
+  if (!values.length) return;
+  const r = await viaHook(store, values);
+  await putLocal(store, r.write);
+  if (r.error) throw r.error;
 }
 
 export async function remove(store: StoreName, id: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(store, 'readwrite');
-  tx.objectStore(store).delete(id);
-  await done(tx);
-  emit(store);
+  if (removeHook) await removeHook(store, id);
+  await removeLocal(store, [id]);
 }
 
 export async function clear(store: StoreName): Promise<void> {
@@ -203,6 +244,14 @@ export async function count(store: StoreName): Promise<number> {
 
 /** Ersetzt mehrere Tabellen atomar (für Wiederherstellung). */
 export async function replaceStores(data: Partial<Record<StoreName, unknown[]>>): Promise<void> {
+  // Gemeinsame Daten: Einträge der Sicherung werden auf das kDrive geschrieben (ohne Konfliktprüfung).
+  // Einträge, die andere inzwischen neu angelegt haben, bleiben bestehen.
+  if (writeHook) {
+    for (const n of Object.keys(data) as StoreName[]) {
+      const r = await forced(() => viaHook(n, data[n] ?? []));
+      if (r.error) throw r.error;
+    }
+  }
   const db = await openDb();
   const names = Object.keys(data) as StoreName[];
   const tx = db.transaction(names, 'readwrite');

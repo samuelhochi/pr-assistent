@@ -6,7 +6,6 @@ import * as helper from '../lib/helper';
 import { save, session } from '../lib/repo';
 import type { User } from '../lib/types';
 import { ChangePassword } from './Welcome';
-import { isEmail } from '../lib/validate';
 
 const TABS = [
   { id: 'konto', label: 'Mein Konto', icon: <LuUser /> },
@@ -65,19 +64,18 @@ function Section({ title, desc, children, actions }: { title: string; desc?: Rea
 // ---------------------------------------------------------------- Mein Konto
 function Account() {
   const u = session.user;
-  const [f, setF] = useState({ name: u?.name ?? '', email: u?.email ?? '' });
+  const [f, setF] = useState({ name: u?.name ?? '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pw, setPw] = useState(false);
   if (!u) return null;
-  const changed = f.name.trim() !== u.name || f.email.trim().toLowerCase() !== (u.email ?? '').toLowerCase();
+  const changed = f.name.trim() !== u.name;
   const submit = async () => {
     if (!f.name.trim()) return setErr('Bitte einen Namen eingeben.');
-    if (!isEmail(f.email.trim())) return setErr('Bitte eine gültige E-Mail-Adresse eingeben.');
     setBusy(true);
     setErr(null);
     try {
-      const a = await helper.updateProfile(f.name.trim(), f.email.trim());
+      const a = await helper.updateProfile(f.name.trim(), helper.LOGIN_EMAIL);
       await save<User>('users', { ...u, name: a.name, email: a.email }, { note: 'Konto geändert' });
       toast('Konto gespeichert. Bitte künftig mit den neuen Angaben anmelden.');
     } catch (e) {
@@ -101,8 +99,8 @@ function Account() {
         <Field label="Name" htmlFor="ac-n" help="Wird für die Anmeldung und im Änderungsprotokoll verwendet.">
           <input id="ac-n" className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
-        <Field label="E-Mail-Adresse" htmlFor="ac-e">
-          <input id="ac-e" className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Field label="E-Mail-Adresse für die Anmeldung" htmlFor="ac-e" help="Für alle Benutzer gleich – nicht änderbar.">
+          <input id="ac-e" className="input" type="email" value={helper.LOGIN_EMAIL} readOnly />
         </Field>
         {err && (
           <div className="alert err small full" role="alert">
@@ -299,7 +297,7 @@ function Credentials() {
 function System() {
   const links: [string, string, string][] = [
     ['Datensicherung', 'Sicherung erstellen, wiederherstellen, auf neuen Computer übertragen', '/einstellungen?tab=sicherung'],
-    ['Synchronisation', 'Daten zwischen Computern zusammenführen, Konflikte lösen', '/einstellungen?tab=sync'],
+    ['kDrive', 'Gemeinsame Daten aller Personen, Verbindung, Konflikte', '/einstellungen?tab=sync'],
     ['Datenbank', 'Integrität, Wiederherstellungspunkte, Speicherbelegung', '/einstellungen?tab=datenbank'],
     ['Import & Export', 'JSON, CSV, Excel, ZIP', '/einstellungen?tab=daten'],
     ['Standardwerte', 'Absender, Limits, Suchbegriffe, Designrichtlinie', '/einstellungen?tab=standard'],

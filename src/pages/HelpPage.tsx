@@ -117,13 +117,19 @@ export function HelpPage() {
           </ol>
           <p className="small muted">Der Helfer kann die App auch offline unter http://127.0.0.1:8765 bereitstellen – wie bisher.</p>
 
-          <h3>Synchronisation oder Datensicherung?</h3>
+          <h3>Gemeinsame Daten auf dem kDrive</h3>
           <ul>
             <li>
-              <strong>Synchronisation</strong> führt die Daten zweier Computer zusammen. Nichts wird unkontrolliert überschrieben, Widersprüche erscheinen als Konflikte.
+              Alle Daten liegen im kDrive der Grundrechtsinitiative im Ordner <strong>PR_Assistent_Datenbank</strong> (Daten und Quellenordner). Auf jedem Computer läuft die <strong>kDrive-App</strong>, angemeldet mit dem gemeinsamen Konto (info@autokratie.ch); sie synchronisiert diesen Ordner. Der lokale Helfer liest und schreibt ihn. Direkter Zugriff per WebDAV ist nur mit kSuite Pro möglich.
             </li>
             <li>
-              <strong>Datensicherung</strong> ist eine vollständige Kopie. Die Wiederherstellung ersetzt alle Daten, z. B. auf einem neuen Computer.
+              Gespeichert wird in den synchronisierten Ordner; die kDrive-App lädt die Änderung hoch. Änderungen der anderen erscheinen, sobald die kDrive-App sie heruntergeladen hat (meist nach wenigen Sekunden) – spätestens beim nächsten Abgleich nach 30 Sekunden. Ist der Ordner nicht erreichbar, ist der Assistent <strong>nur lesbar</strong>.
+            </li>
+            <li>
+              Ändern zwei Personen denselben Eintrag gleichzeitig, gilt zuerst die zuerst gespeicherte Fassung; die andere erscheint unter Einstellungen › kDrive › Konflikte zur Entscheidung.
+            </li>
+            <li>
+              <strong>Datensicherung</strong> (Einstellungen › Datensicherung) ist eine vollständige Kopie als JSON-Datei auf dem eigenen Computer.
             </li>
             <li>Vor kritischen Vorgängen legt die App automatisch einen Wiederherstellungspunkt an (Einstellungen › Datenbank).</li>
           </ul>
@@ -133,7 +139,7 @@ export function HelpPage() {
 
           <h3>Anmeldung und Konto</h3>
           <p>
-            Ein Computer, ein Benutzer. Beim ersten Öffnen melden Sie sich mit dem gemeinsamen Einrichtungszugang an (Name «Admin», E-Mail info@grundrechtsinitiative.ch, Einrichtungspasswort) und legen sofort Ihr persönliches Konto mit Name, E-Mail-Adresse und eigenem Passwort an. Danach ist die Anmeldung als Admin auf diesem Computer nicht mehr möglich. Alle Benutzer haben dieselben Rechte.
+            Ein Computer, ein Benutzer. Beim ersten Öffnen melden Sie sich mit dem gemeinsamen Einrichtungszugang an (Name «Admin», E-Mail medien@grundrechtsinitiative.ch, Einrichtungspasswort) und legen sofort Ihr persönliches Konto mit eigenem Namen und eigenem Passwort an. Die E-Mail-Adresse medien@grundrechtsinitiative.ch ist für alle gleich. Danach ist die Anmeldung als Admin auf diesem Computer nicht mehr möglich. Alle Benutzer haben dieselben Rechte.
           </p>
           <p>Name und E-Mail ändern Sie unter «Admin › Mein Konto», das Passwort oben rechts über Ihren Namen. Passwort vergessen? Helfer beenden, die Datei helper\users.json löschen und neu einrichten – Ihre Daten bleiben erhalten.</p>
 

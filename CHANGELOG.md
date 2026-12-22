@@ -2,6 +2,26 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [2.5.1] – 22.12.2026
+
+### Geändert
+- **Gemeinsame Login-Adresse:** Alle melden sich mit medien@grundrechtsinitiative.ch an; Name und Passwort bleiben persönlich. Auch der Einrichtungszugang verwendet diese Adresse (Name «Admin», Einrichtungspasswort). Bestehende Konten werden bei der nächsten Anmeldung umgestellt (die bisherige Adresse gilt ein letztes Mal).
+- **kDrive ohne WebDAV (Standard):** Der Helfer arbeitet mit dem Ordner «PR_Assistent_Datenbank», den die kDrive-Desktop-App auf jedem Computer synchronisiert (gemeinsames Konto info@autokratie.ch). Grund: WebDAV ist in kSuite Standard nicht enthalten (alle Anfragen wurden mit 403 abgelehnt). Der Helfer findet den Ordner im kDrive-Ordner des Benutzers selbst; Konfliktkopien und temporäre Dateien der kDrive-App werden ignoriert. Ist der Ordner nicht erreichbar, gilt «nur lesen».
+- WebDAV bleibt als Alternative für kSuite Pro wählbar (Formular vorausgefüllt mit info@autokratie.ch); bei einem Fehler schreibt der Helfer eine Diagnose nach `helper/cache/kdrive-diagnose.txt` (ohne Zugangsdaten).
+- Der Helfer findet den Ordner «PR_Assistent_Datenbank» auch tief verschachtelt (Ordner der Organisation › Teilprojekte › PR:Marketing › PR_Assistent; per WebDAV «Common documents») und nennt bei einem Fehler die Ordner, die das Konto sieht.
+
+## [2.5.0] – 22.12.2026
+
+### Geändert
+- **Gemeinsame Daten auf dem kDrive (Infomaniak):** Alle Daten liegen im Ordner «PR_Assistent_Datenbank» (Ordner der Organisation › PR_Assistent). Alle Personen sehen dieselben Daten; es gibt keinen Austausch per ZIP-Datei mehr.
+- Jede Person verbindet sich einmal mit dem eigenen Infomaniak-Konto (App-Passwort). Der Helfer greift per WebDAV zu, findet den Ordner selbst und speichert das App-Passwort nur geschützt (Windows: DPAPI).
+- Eine Datei pro Eintrag (`Daten/<Bereich>/<id>.json`, Dateiinhalte als `.bin`). Speichern geht direkt auf das kDrive; gleichzeitige Änderungen werden über ETags erkannt und als Konflikt zur Entscheidung angeboten.
+- Abgleich beim Start, alle 30 Sekunden, beim Zurückkehren ins Fenster und auf Knopfdruck. Ohne Verbindung: nur lesen.
+- **Quellenordner** (Grundpositionen, E-Mail-Versandliste, Bilder) ebenfalls auf dem kDrive (`Quellen/…`); einmaliges Kopieren des bisherigen lokalen Ordners in den Einstellungen.
+- Erste Verbindung eines Computers: Angebot, bisherige lokale Einträge auf das kDrive zu übertragen oder (nach automatischer Sicherung) zu verwerfen.
+- **Datensicherung als JSON-Datei** (mit Bildern); ältere ZIP-Sicherungen lassen sich weiterhin einlesen. Wiederherstellen schreibt die Einträge der Sicherung auf das kDrive.
+- Einstellungen: «Synchronisation» ersetzt durch «kDrive (gemeinsame Daten)» mit Status, Abgleich, Quellenordner kopieren, Verbindung trennen und Konflikten.
+
 ## [2.4.0] – 16.12.2026
 
 ### Hinzugefügt

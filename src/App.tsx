@@ -63,6 +63,8 @@ import { syncAllSources } from './lib/sources';
 import { statusFromDraft } from './lib/newsplan';
 import { resetMediaSearchOnce } from './lib/mediareset';
 import { lock as lockVault, unlock as unlockVault } from './lib/vault';
+import { sharedState, startShared, stopShared } from './lib/shared';
+import { KDriveConnectPage, SharedNotices, useShared } from './components/KDrive';
 
 function applyTheme(u: User | null) {
   const pref = u?.settings.theme ?? 'system';
@@ -99,6 +101,7 @@ export function App() {
 
   const toLogin = async (reason?: string) => {
     lockVault();
+    stopShared();
     session.setUser(null);
     let offline = false;
     let firstRun = false;
@@ -111,11 +114,19 @@ export function App() {
   };
 
   const enter = async (a: helper.Account, password?: string) => {
-    const u = await ensureProfile(a);
+    // Zuerst die gemeinsamen Daten vom kDrive laden (falls dieser Computer verbunden ist)
+    await startShared().catch(() => undefined);
+    let u: User;
+    try {
+      u = await ensureProfile(a);
+    } catch {
+      // nur lesen (keine Verbindung zum kDrive): Profil aus dem letzten Stand verwenden
+      u = (await db.get<User>('users', a.id)) ?? { id: a.id, createdAt: nowIso(), updatedAt: nowIso(), name: a.name, email: a.email, role: a.role, settings: { theme: 'system' } };
+    }
     session.setUser(u);
     applyTheme(u);
     // Passwort-Tresor gleich mit dem soeben geprüften Login-Passwort öffnen (Passwort wird nicht gespeichert)
-    if (password) void unlockVault(password, true).catch(() => undefined);
+    if (password && sharedState().active) void unlockVault(password, true).catch(() => undefined);
     setPhase({ kind: 'ready', user: u });
   };
 
@@ -189,17 +200,24 @@ export function App() {
         <Toasts />
       </>
     );
-  return (
-    <Shell
-      key={phase.user.id}
-      user={phase.user}
-      onUserChange={(u) => (applyTheme(u), setPhase({ kind: 'ready', user: u }))}
-      onLogout={async () => {
-        await helper.logout().catch(() => undefined);
-        toLogin();
-      }}
-    />
-  );
+  const logout = async () => {
+    await helper.logout().catch(() => undefined);
+    toLogin();
+  };
+  return <SharedGate user={phase.user} onUserChange={(u) => (applyTheme(u), setPhase({ kind: 'ready', user: u }))} onLogout={logout} />;
+}
+
+/** Ohne Verbindung zum kDrive keine Daten: zuerst verbinden. */
+function SharedGate({ user, onUserChange, onLogout }: { user: User; onUserChange: (u: User) => void; onLogout: () => void }) {
+  const s = useShared();
+  if (!s.active)
+    return (
+      <>
+        <KDriveConnectPage onConnected={() => undefined} onLogout={onLogout} />
+        <Toasts />
+      </>
+    );
+  return <Shell key={user.id} user={user} onUserChange={onUserChange} onLogout={onLogout} />;
 }
 
 interface NavItem {
@@ -484,6 +502,7 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
         ))}
       </nav>
       <main className="main" id="main" tabIndex={-1}>
+        <SharedNotices />
         {page}
       </main>
       {palette && <CommandPalette onClose={() => setPalette(false)} />}

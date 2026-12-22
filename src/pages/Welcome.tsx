@@ -7,7 +7,7 @@ import { rewrapLocal } from '../lib/vault';
 /** Anmeldung: Name, E-Mail-Adresse und Passwort müssen übereinstimmen (Prüfung im lokalen Helfer).
  *  Beim ersten Öffnen auf einem Computer: Einrichtungszugang, danach persönliches Konto anlegen. */
 export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect }: { onLogin: (a: helper.Account, password: string) => void; onSetup: () => void; offline: boolean; firstRun: boolean; reason?: string | null; onReconnect?: () => void }) {
-  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [f, setF] = useState({ name: '', email: helper.LOGIN_EMAIL, password: '' });
   const remote = !helper.servedByHelper();
   const [conn, setConn] = useState({ url: 'http://127.0.0.1:8765', key: '', open: false, msg: '' });
   useEffect(() => {
@@ -50,7 +50,7 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect
       {firstRun && !offline && (
         <div className="alert info small" style={{ marginTop: 16 }}>
           <div className="grow">
-            Erstes Öffnen auf diesem Computer: Bitte mit dem <strong>Einrichtungszugang</strong> anmelden (Name «Admin», E-Mail info@grundrechtsinitiative.ch und das Einrichtungspasswort). Anschliessend legen Sie Ihr persönliches Konto an.
+            Erstes Öffnen auf diesem Computer: Bitte mit dem <strong>Einrichtungszugang</strong> anmelden (Name «Admin», E-Mail {helper.LOGIN_EMAIL} und das Einrichtungspasswort). Anschliessend legen Sie Ihr persönliches Konto an.
           </div>
         </div>
       )}
@@ -95,7 +95,7 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect
         <Field label="Name" htmlFor="l-n">
           <input id="l-n" className="input" autoFocus autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
-        <Field label="E-Mail-Adresse" htmlFor="l-e">
+        <Field label="E-Mail-Adresse" htmlFor="l-e" help="Für alle gleich. Name und Passwort sind persönlich.">
           <input id="l-e" className="input" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </Field>
         <Field label="Passwort" htmlFor="l-p">
@@ -121,16 +121,16 @@ export function Login({ onLogin, onSetup, offline, firstRun, reason, onReconnect
 
 /** Nach dem Einrichtungszugang: persönliches Konto für diesen Computer anlegen. */
 export function SetupAccount({ onDone, onCancel }: { onDone: (a: helper.Account, password: string) => void; onCancel: () => void }) {
-  const [f, setF] = useState({ name: '', email: '', next: '', repeat: '' });
+  const [f, setF] = useState({ name: '', next: '', repeat: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (!f.name.trim() || !f.email.trim()) return setErr('Bitte Name und E-Mail-Adresse eingeben.');
+    if (!f.name.trim()) return setErr('Bitte Ihren Namen eingeben.');
     if (f.next !== f.repeat) return setErr('Die beiden Passwörter stimmen nicht überein.');
     setBusy(true);
     setErr(null);
     try {
-      onDone(await helper.setupAccount(f.name.trim(), f.email.trim(), f.next), f.next);
+      onDone(await helper.setupAccount(f.name.trim(), helper.LOGIN_EMAIL, f.next), f.next);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -155,8 +155,8 @@ export function SetupAccount({ onDone, onCancel }: { onDone: (a: helper.Account,
         <Field label="Ihr Name" htmlFor="s-n">
           <input id="s-n" className="input" autoFocus autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
-        <Field label="Ihre E-Mail-Adresse" htmlFor="s-e">
-          <input id="s-e" className="input" type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Field label="E-Mail-Adresse für die Anmeldung" htmlFor="s-e" help="Für alle Benutzer gleich – nicht änderbar.">
+          <input id="s-e" className="input" type="email" autoComplete="username" value={helper.LOGIN_EMAIL} readOnly />
         </Field>
         <Field label="Neues Passwort" htmlFor="s-p" help="Mindestens 12 Zeichen, Gross- und Kleinbuchstaben und eine Ziffer.">
           <input id="s-p" className="input" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} />

@@ -41,11 +41,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
+import kdrive  # noqa: E402
 
-VERSION = "2.2.0"
+VERSION = "2.5.1"
 CONFIG_PATH = Path(os.environ.get("HWA_CONFIG") or HERE / "config.json")
 SENT_LOG = Path(os.environ.get("HWA_SENT_LOG") or HERE / "sent_log.json")
 STATIC_DIR = (HERE.parent / "dist").resolve()
+CACHE_DIR = Path(os.environ.get("HWA_CACHE") or HERE / "cache")
 LOCK = threading.Lock()
 SITE_HOST = "grundrechtsinitiative.ch"
 
@@ -59,6 +61,8 @@ DEFAULT_CONFIG = {
     "linkedin": {"access_token": "", "author_urn": "", "api_version": "202510"},
     "facebook": {"page_id": "", "page_access_token": ""},
     "source_dir": "",
+    # kDrive (Infomaniak): gemeinsame Datenbank und Quellenordner. Passwort nur geschützt gespeichert.
+    "kdrive": {"mode": "", "path": "", "url": "", "user": "", "password": "", "root": ""},
     "media_keywords": ["Medienanfrage", "Interview", "Anfrage", "Journalist", "Redaktion", "Presse", "Stellungnahme", "Recherche"],
 }
 # Felder, die Administratoren in der App ändern dürfen; geheime Felder werden nie zurückgegeben.
@@ -598,6 +602,8 @@ def safe_name(name: str) -> str:
 
 
 def list_sources() -> dict:
+    if kd_configured():
+        return kd_list_sources()
     root = source_root()
     out = {}
     for key in SOURCE_FOLDERS:
@@ -613,6 +619,8 @@ def list_sources() -> dict:
 
 
 def read_source(folder: str, name: str) -> tuple[bytes, str]:
+    if kd_configured():
+        return kd_read_source(folder, name)
     n = safe_name(name)
     f = source_dir(folder) / n
     if f.suffix.lower() not in SOURCE_TYPES[folder] or not f.is_file():
@@ -621,6 +629,8 @@ def read_source(folder: str, name: str) -> tuple[bytes, str]:
 
 
 def save_image(name: str, b64: str) -> dict:
+    if kd_configured():
+        return kd_save_image(name, b64)
     n = safe_name(name)
     stem, ext = os.path.splitext(n)
     if ext.lower() not in SOURCE_TYPES["bilder"]:
@@ -641,6 +651,8 @@ def save_image(name: str, b64: str) -> dict:
 
 def remove_image(name: str) -> dict:
     """Bilder werden nicht gelöscht, sondern in den Unterordner «_Papierkorb» verschoben."""
+    if kd_configured():
+        return kd_remove_image(name)
     n = safe_name(name)
     src = source_dir("bilder") / n
     if not src.is_file():
@@ -653,6 +665,290 @@ def remove_image(name: str) -> dict:
         i += 1
     src.replace(target)
     return {"movedTo": str(target)}
+
+
+# ---------------------------------------------------------------- kDrive (gemeinsame Daten)
+KD_LOCK = threading.Lock()
+KD: dict = {"db": None, "error": None, "ok_at": None}
+
+
+def kd_local() -> bool:
+    return (CFG.get("kdrive") or {}).get("mode") == "local"
+
+
+def kd_configured() -> bool:
+    k = CFG.get("kdrive") or {}
+    if k.get("mode") == "local":
+        return bool(k.get("path"))
+    return bool(k.get("url") and k.get("user") and k.get("password") and k.get("root"))
+
+
+def kd_dav(url: str | None = None, user: str | None = None, password: str | None = None):
+    k = CFG.get("kdrive") or {}
+    if url is None and k.get("mode") == "local":
+        return kdrive.LocalDrive(k["path"])
+    return kdrive.Dav(url or k["url"], user or k["user"], password if password is not None else kdrive.unprotect(k["password"]))
+
+
+def kd_db() -> kdrive.SharedDB:
+    if not kd_configured():
+        raise ApiError("Nicht mit dem kDrive verbunden.", 409)
+    with KD_LOCK:
+        if KD["db"] is None:
+            KD["db"] = kd_make_db(kd_dav())
+        return KD["db"]
+
+
+def kd_make_db(dav) -> kdrive.SharedDB:
+    if isinstance(dav, kdrive.LocalDrive):
+        return kdrive.SharedDB(dav, "", CACHE_DIR / "kdrive-daten-lokal.json")
+    return kdrive.SharedDB(dav, CFG["kdrive"]["root"], CACHE_DIR / "kdrive-daten.json")
+
+
+def kd_call(fn):
+    """Führt eine kDrive-Aktion aus und merkt sich, ob die Verbindung steht."""
+    try:
+        out = fn()
+        KD["error"], KD["ok_at"] = None, datetime.now(timezone.utc).isoformat()
+        return out
+    except kdrive.KDriveError as e:
+        KD["error"] = str(e)
+        raise ApiError(str(e), e.status if e.status in (400, 401, 403, 404, 409) else 503) from None
+
+
+def kd_status() -> dict:
+    k = CFG.get("kdrive") or {}
+    db = KD["db"]
+    return {
+        "configured": kd_configured(),
+        "mode": "local" if k.get("mode") == "local" else "webdav",
+        "path": k.get("path") or "",
+        "url": k.get("url") or "",
+        "user": k.get("user") or "",
+        "root": k.get("root") or "",
+        "online": kd_configured() and KD["error"] is None and KD["ok_at"] is not None,
+        "error": KD["error"],
+        "lastOkAt": KD["ok_at"],
+        "counts": db.counts() if db else None,
+    }
+
+
+def kd_connect(p: dict) -> dict:
+    """Mit dem kDrive verbinden: über den Ordner der kDrive-App (Standard) oder per WebDAV (nur kSuite Pro)."""
+    if p.get("mode", "local") == "local":
+        return kd_connect_local(str(p.get("path", "") or "").strip().strip('"'))
+    drive = str(p.get("driveId", "")).strip()
+    url = str(p.get("url", "")).strip() or (f"https://{drive}.connect.kdrive.infomaniak.com" if re.fullmatch(r"\d{3,12}", drive) else "")
+    user = str(p.get("user", "")).strip()
+    password = str(p.get("password", ""))
+    root = str(p.get("root", "")).strip().rstrip("/")
+    if not url:
+        raise ApiError("Bitte die kDrive-ID angeben (Zahl nach «/drive/» in der Adresse des kDrive).")
+    if not user or "@" not in user:
+        raise ApiError("Bitte die E-Mail-Adresse Ihres Infomaniak-Kontos angeben.")
+    if not password:
+        raise ApiError("Bitte das App-Passwort angeben.")
+    dav = kd_dav(url, user, password)
+
+    def run():
+        found = root or kdrive.find_folder(dav)
+        if not found:
+            try:
+                CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                (CACHE_DIR / "kdrive-diagnose.txt").write_text(kdrive.diagnose(dav), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
+            seen = kdrive.top_folders(dav)
+            hint = f" Dieses Konto sieht im kDrive nur: {', '.join(seen[:12])}." if seen else ""
+            raise kdrive.KDriveError(f"Der Ordner «{kdrive.DB_FOLDER}» wurde auf dem kDrive nicht gefunden. Bitte prüfen, ob dieses Konto Zugriff darauf hat (Bearbeiten-Recht).{hint}", 404)
+        if dav.stat(found) is None:
+            raise kdrive.KDriveError(f"Der Ordner «{found}» existiert nicht.", 404)
+        db = kdrive.SharedDB(dav, found, CACHE_DIR / "kdrive-daten.json")
+        db.ensure_layout()
+        db.refresh(force=True)
+        return found, db
+
+    found, db = kd_call(run)
+    CFG["kdrive"] = {"mode": "webdav", "path": "", "url": url, "user": user, "password": kdrive.protect(password), "root": found}
+    save_config(CFG)
+    with KD_LOCK:
+        KD["db"] = db
+    return kd_status()
+
+
+def kd_connect_local(path: str) -> dict:
+    """Ordner «PR_Assistent_Datenbank», den die kDrive-Desktop-App auf diesem Computer synchronisiert."""
+    if path:
+        d = Path(os.path.expandvars(os.path.expanduser(path)))
+        if not d.is_dir():
+            raise ApiError(f"Der Ordner «{path}» existiert auf diesem Computer nicht.", 404)
+        if d.name != kdrive.DB_FOLDER:
+            sub = d / kdrive.DB_FOLDER
+            d = sub if sub.is_dir() else (kdrive.find_local_folder([d]) or d)
+    else:
+        roots = kdrive.kdrive_app_roots()
+        if not roots:
+            raise ApiError("Kein Ordner der kDrive-App gefunden. Bitte die kDrive-App installieren, mit dem gemeinsamen Konto anmelden und den Ordner «PR_Assistent_Datenbank» synchronisieren – oder den Ordner unten angeben.", 404)
+        d = kdrive.find_local_folder(roots)
+        if d is None:
+            raise ApiError(f"Der Ordner «{kdrive.DB_FOLDER}» wurde im kDrive-Ordner ({', '.join(str(r) for r in roots[:3])}) nicht gefunden. Wird er von der kDrive-App synchronisiert? Sonst bitte den Ordner unten angeben.", 404)
+    d = d.resolve()
+    dav = kdrive.LocalDrive(d)
+
+    def run():
+        db = kdrive.SharedDB(dav, "", CACHE_DIR / "kdrive-daten-lokal.json")
+        db.ensure_layout()
+        db.refresh(force=True)
+        return db
+
+    try:
+        db = kd_call(run)
+    except OSError as e:
+        raise ApiError(f"Auf den Ordner «{d}» kann nicht geschrieben werden ({e.strerror or e}).", 403) from None
+    CFG["kdrive"] = {"mode": "local", "path": str(d), "url": "", "user": "", "password": "", "root": ""}
+    save_config(CFG)
+    with KD_LOCK:
+        KD["db"] = db
+    return kd_status()
+
+
+def kd_disconnect() -> dict:
+    CFG["kdrive"] = {"mode": "", "path": "", "url": "", "user": "", "password": "", "root": ""}
+    save_config(CFG)
+    with KD_LOCK:
+        KD["db"], KD["error"], KD["ok_at"] = None, None, None
+    return kd_status()
+
+
+def kd_src_dir(folder: str) -> str:
+    if folder not in SOURCE_FOLDERS:
+        raise ApiError("Unbekannter Quellenordner.", 404)
+    db = kd_db()
+    base = db.p(kdrive.SOURCES)
+    wanted = SOURCE_FOLDERS[folder]
+    matches = sorted(f"{base}/{e['name']}" for e in db.dav.listdir(base) if e["dir"] and _fold(e["name"]) == _fold(wanted))
+    if len(matches) > 1:  # mehrere gleichnamige Ordner: den mit Dateien nehmen
+        matches.sort(key=lambda d: -sum(1 for x in db.dav.listdir(d) if not x["dir"]))
+    return matches[0] if matches else f"{base}/{wanted}"
+
+
+def kd_list_sources() -> dict:
+    def run():
+        db = kd_db()
+        out = {}
+        for key in SOURCE_FOLDERS:
+            d = kd_src_dir(key)
+            try:
+                entries = db.dav.listdir(d)
+                exists = True
+            except FileNotFoundError:
+                entries, exists = [], False
+            files = [{"name": e["name"], "size": e["size"], "mtime": e["mtime"]} for e in sorted(entries, key=lambda x: x["name"].lower())
+                     if not e["dir"] and Path(e["name"]).suffix.lower() in SOURCE_TYPES[key] and not e["name"].startswith(("~$", "."))]
+            out[key] = {"path": "kDrive: " + (kdrive.DB_FOLDER + d.split(kdrive.DB_FOLDER, 1)[1] if kdrive.DB_FOLDER in d else d), "exists": exists, "files": files}
+        return {"root": "kDrive: " + (str(db.dav.base) if kd_local() else db.root), "folders": out, "remote": True}
+    return kd_call(run)
+
+
+def kd_read_source(folder: str, name: str) -> tuple[bytes, str]:
+    n = safe_name(name)
+    if Path(n).suffix.lower() not in SOURCE_TYPES.get(folder, set()):
+        raise ApiError("Datei nicht gefunden.", 404)
+
+    def run():
+        db = kd_db()
+        path = f"{kd_src_dir(folder)}/{n}"
+        st = db.dav.stat(path)
+        if st is None:
+            raise ApiError("Datei nicht gefunden.", 404)
+        cache = CACHE_DIR / "quellen" / folder / n
+        tag = cache.with_name(cache.name + ".etag")
+        if cache.exists() and tag.exists() and tag.read_text() == st["etag"] and st["etag"]:
+            return cache.read_bytes()
+        data, etag = db.dav.get(path)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(data)
+        tag.write_text(etag or st["etag"])
+        return data
+    return kd_call(run), MIME.get(Path(n).suffix.lower(), "application/octet-stream")
+
+
+def kd_save_image(name: str, b64: str) -> dict:
+    n = safe_name(name)
+    stem, ext = os.path.splitext(n)
+    if ext.lower() not in SOURCE_TYPES["bilder"]:
+        raise ApiError("Nur Bilder (JPG, PNG, WebP, GIF) erlaubt.")
+    data = base64.b64decode(b64)
+    if len(data) > 25 * 1024 * 1024:
+        raise ApiError("Bild ist grösser als 25 MB.")
+
+    def run():
+        db = kd_db()
+        d = kd_src_dir("bilder")
+        names = {e["name"] for e in db.dav.listdir(d)}
+        target, i = n, 1
+        while target in names:  # nie überschreiben
+            target = f"{stem}-{i}{ext}"
+            i += 1
+        db.dav.put(f"{d}/{target}", data, create_only=True, ctype=MIME.get(ext.lower(), "application/octet-stream"))
+        st = db.dav.stat(f"{d}/{target}") or {"size": len(data), "mtime": int(datetime.now().timestamp() * 1000)}
+        return {"name": target, "size": st["size"], "mtime": st["mtime"]}
+    return kd_call(run)
+
+
+def kd_remove_image(name: str) -> dict:
+    n = safe_name(name)
+
+    def run():
+        db = kd_db()
+        d = kd_src_dir("bilder")
+        if db.dav.stat(f"{d}/{n}") is None:
+            raise ApiError("Bild nicht gefunden.", 404)
+        trash = f"{d}/_Papierkorb"
+        if db.dav.stat(trash) is None:
+            db.dav.mkcol(trash)
+        names = {e["name"] for e in db.dav.listdir(trash)}
+        target, i = n, 1
+        while target in names:
+            target = f"{Path(n).stem}-{i}{Path(n).suffix}"
+            i += 1
+        db.dav.move(f"{d}/{n}", f"{trash}/{target}")
+        return {"movedTo": f"{trash}/{target}"}
+    return kd_call(run)
+
+
+def kd_upload_local_sources() -> dict:
+    """Lokalen Quellenordner einmalig auf das kDrive kopieren. Vorhandene Dateien werden nie überschrieben."""
+    root = source_root()
+    if not root.is_dir():
+        raise ApiError(f"Lokaler Quellenordner nicht gefunden: {root}")
+
+    def run():
+        db = kd_db()
+        rep = {"copied": [], "skipped": [], "errors": []}
+        for key in SOURCE_FOLDERS:
+            local = source_dir(key)
+            if not local.is_dir():
+                continue
+            d = kd_src_dir(key)
+            if db.dav.stat(d) is None:
+                db.dav.mkcol(d)
+            have = {e["name"] for e in db.dav.listdir(d)}
+            for f in sorted(local.iterdir(), key=lambda x: x.name.lower()):
+                if not f.is_file() or f.suffix.lower() not in SOURCE_TYPES[key] or f.name.startswith(("~$", ".")):
+                    continue
+                if f.name in have:
+                    rep["skipped"].append(f"{SOURCE_FOLDERS[key]}/{f.name}")
+                    continue
+                try:
+                    db.dav.put(f"{d}/{f.name}", f.read_bytes(), create_only=True, ctype=MIME.get(f.suffix.lower(), "application/octet-stream"))
+                    rep["copied"].append(f"{SOURCE_FOLDERS[key]}/{f.name}")
+                except kdrive.Conflict:
+                    rep["skipped"].append(f"{SOURCE_FOLDERS[key]}/{f.name}")
+                except kdrive.KDriveError as e:
+                    rep["errors"].append(f"{f.name}: {e}")
+        return rep
+    return kd_call(run)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -788,6 +1084,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, feeds(term))
         if path == "/api/site":
             return self.json(200, site_text((q.get("path") or ["/"])[0]))
+        # ---- kDrive: gemeinsame Daten
+        if path == "/api/kdrive/status":
+            return self.json(200, kd_status())
+        if path == "/api/kdrive/connect" and method == "POST":
+            return self.json(200, kd_connect(self.body()))
+        if path == "/api/kdrive/disconnect" and method == "POST":
+            return self.json(200, kd_disconnect())
+        if path == "/api/kdrive/upload-sources" and method == "POST":
+            return self.json(200, kd_upload_local_sources())
+        if path == "/api/db/pull":
+            since = int((q.get("since") or ["0"])[0] or 0)
+            epoch = (q.get("epoch") or [""])[0] or None
+            force = (q.get("force") or [""])[0] == "1"
+            return self.json(200, kd_call(lambda: kd_db().pull(since, epoch, force)))
+        if path == "/api/db/put" and method == "POST":
+            p = self.body()
+            items = p.get("items")
+            if not isinstance(items, list) or len(items) > 2000:
+                raise ApiError("Ungültige Anfrage.")
+            return self.json(200, kd_call(lambda: kd_db().put(str(p.get("store", "")), items, bool(p.get("force")))))
+        if path == "/api/db/delete" and method == "POST":
+            p = self.body()
+            return self.json(200, kd_call(lambda: kd_db().delete(str(p.get("store", "")), str(p.get("id", "")))))
+        if path == "/api/db/blob":
+            data = kd_call(lambda: kd_db().blob((q.get("id") or [""])[0]))
+            self.send_response(200)
+            self.cors()
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(data)
         if path == "/api/sources":
             return self.json(200, list_sources())
         if path == "/api/sources/file":
@@ -869,7 +1197,9 @@ def main():
     print(f" E-Mail:         {'verbunden (' + c['email']['account'] + ')' if c['email']['configured'] else 'nicht verbunden'}")
     print(f" LinkedIn:       {'verbunden' if c['linkedin']['configured'] else 'nicht verbunden'}")
     print(f" Facebook:       {'verbunden' if c['facebook']['configured'] else 'nicht verbunden'}")
-    print(f" Quellenordner:  {source_root()}")
+    k = CFG.get("kdrive") or {}
+    print(f" kDrive:         {('über die kDrive-App (' + k.get('path', '') + ')' if kd_local() else 'per WebDAV (' + k.get('user', '') + ', ' + k.get('root', '') + ')') if kd_configured() else 'nicht verbunden – in der App unter «kDrive verbinden» einrichten'}")
+    print(f" Quellenordner:  {'auf dem kDrive' if kd_configured() else source_root()}")
     acc = auth.account()
     print(f" Benutzer:       {acc['name'] + ' (' + acc['email'] + ')' if acc else 'noch nicht eingerichtet – beim ersten Öffnen mit dem Einrichtungszugang anmelden'}")
     print(" Beenden mit Strg+C")

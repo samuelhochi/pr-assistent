@@ -111,6 +111,9 @@ export interface Account {
 }
 export const health = () => call<{ ok: boolean; version: string; ready: boolean; setup: boolean }>('/api/health', {}, 4000);
 /** Anmeldung. Beim ersten Öffnen (Einrichtungszugang) kommt «setup» zurück: dann persönliches Konto anlegen. */
+/** Gemeinsame Login-Adresse aller Benutzer (Name und Passwort sind persönlich). */
+export const LOGIN_EMAIL = 'medien@grundrechtsinitiative.ch';
+
 export async function login(name: string, email: string, password: string): Promise<Account | 'setup'> {
   const r = await post<{ token: string; user?: Account; setup?: boolean }>('/api/login', { name, email, password });
   setSessionToken(r.token);
@@ -201,3 +204,35 @@ export const adminTest = (name: ConnName) => post<{ ok: boolean; message: string
 export type ConfigView = Record<string, { secret: boolean; set: boolean; value: unknown }>;
 export const adminConfig = () => call<ConfigView>('/api/admin/config');
 export const adminSaveConfig = (patch: Record<string, unknown>) => post<ConfigView>('/api/admin/config', patch);
+
+// ---------- kDrive: gemeinsame Datenbank ----------
+export interface KDriveStatus {
+  configured: boolean;
+  /** local = Ordner der kDrive-App auf diesem Computer, webdav = direkter Zugriff (nur kSuite Pro) */
+  mode: 'local' | 'webdav';
+  path: string;
+  url: string;
+  user: string;
+  root: string;
+  online: boolean;
+  error: string | null;
+  lastOkAt: string | null;
+  counts: Record<string, number> | null;
+}
+export const kdriveStatus = () => call<KDriveStatus>('/api/kdrive/status', {}, 8000);
+export const kdriveConnect = (p: { mode: 'local' | 'webdav'; path?: string; driveId?: string; url?: string; user?: string; password?: string; root?: string }) => post<KDriveStatus>('/api/kdrive/connect', p, 180000);
+export const kdriveDisconnect = () => post<KDriveStatus>('/api/kdrive/disconnect', {});
+export const kdriveUploadSources = () => post<{ copied: string[]; skipped: string[]; errors: string[] }>('/api/kdrive/upload-sources', {}, 600000);
+export type PullResult =
+  | { epoch: string; version: number; full: true; records: Record<string, Record<string, unknown>[]> }
+  | { epoch: string; version: number; full: false; changes: { store: string; id: string; record: Record<string, unknown> | null }[] };
+export const dbPull = (since: number, epoch: string | null, force = false) => call<PullResult>(`/api/db/pull?since=${since}&epoch=${encodeURIComponent(epoch ?? '')}${force ? '&force=1' : ''}`, {}, 180000);
+export const dbPut = (store: string, items: { record: Record<string, unknown>; base: string | null }[], force = false) =>
+  post<{ saved: Record<string, unknown>[]; conflicts: { id: string; current: Record<string, unknown> | null }[]; version: number }>('/api/db/put', { store, items, force }, 120000);
+export const dbDelete = (store: string, id: string) => post<{ ok: boolean }>('/api/db/delete', { store, id });
+export async function dbBlob(id: string): Promise<Blob> {
+  const cfg = await helperConfig();
+  const r = await fetch(`${cfg.url}/api/db/blob?id=${encodeURIComponent(id)}`, { headers: { 'X-Helper-Key': cfg.key, 'X-Session': sessionToken() } });
+  if (!r.ok) throw new HelperError(`Datei konnte nicht vom kDrive geladen werden (${r.status}).`, false, r.status);
+  return r.blob();
+}
