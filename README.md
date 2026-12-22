@@ -44,6 +44,16 @@ PR_Assistent_Datenbank/
 
 WebDAV ist bei Infomaniak im kSuite Free und Standard nicht enthalten – deshalb ist der Weg über die kDrive-App der Standard.
 
+## Unterschriften-Portal
+
+Zweiter Bereich der App (oben neben dem Logo umschalten). Netzwerk von Gemeindeverantwortlichen auf einer interaktiven Karte aller 2113 Schweizer Gemeinden.
+
+- **Karte** (`#/portal/karte`): Stand je Gemeinde (Gesammelt, Eingereicht, Beglaubigt – getrennt gezählt), Abdeckung durch Verantwortliche. Grenzen: generalisierte Gemeindegrenzen swisstopo/BFS, Stand 01.01.2026 (`public/data/ch-2026.json`, erzeugt mit `tools/gemeinden_data.py` aus dem npm-Paket swiss-maps 4.7.0, BSD-3-Clause).
+- **Gemeindeverantwortliche**: Datenbank mit Kontaktdaten und zuständigen Gemeinden. «Zugang senden» schickt Link und persönlichen Code (nur als Hash gespeichert).
+- **Melde-Seite** `melden.html` (öffentlich, z. B. https://samuelhochi.github.io/pr-assistent/melden.html): Die Person meldet ihren Stand; das E-Mail-Programm öffnet eine fertige Nachricht an medien@grundrechtsinitiative.ch. Kein Server.
+- **Eingang**: «E-Mail-Eingang abrufen» liest die Meldungen (IMAP, Betreff «Unterschriften-Meldung»), legt die Originale im kDrive unter `PR_Assistent_Datenbank/Unterschriften-Portal/Meldungen` ab und übernimmt sie, wenn Absender und Code passen. Sonst «zu prüfen».
+- **Auswertung**: Ziel, Sammelfrist, Kantone, Excel-Export.
+
 ## Quellenordner
 
 Der Quellenordner liegt im kDrive unter `PR_Assistent_Datenbank/Quellen`. Den bisherigen lokalen Ordner kopiert **Einstellungen › kDrive › Lokalen Quellenordner auf das kDrive kopieren** einmal hinüber (vorhandene Dateien werden nie überschrieben). Die App liest ihn über den lokalen Helfer beim Anmelden, alle 10 Minuten und auf Knopfdruck.

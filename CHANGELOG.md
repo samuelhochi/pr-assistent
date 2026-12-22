@@ -2,6 +2,20 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [2.7.0] – 22.12.2026
+
+### Neu: Unterschriften-Portal
+- **Bereichswechsel** oben neben dem Logo: «Medien- und PR-Assistent» und «Unterschriften-Portal», jeder Bereich mit eigenem Menü.
+- **Karte** aller 2113 Gemeinden der Schweiz (generalisierte Grenzen swisstopo/BFS, Stand 01.01.2026, über das Paket swiss-maps 4.7.0, BSD-3-Clause). Färbung nach Total, Gesammelt, Eingereicht, Beglaubigt oder Abdeckung durch Gemeindeverantwortliche; Zoom, Verschieben, Suche, Kantonsgrenzen und Seen; Klick zeigt den Stand und die verantwortliche Person.
+- **Gemeindeverantwortliche:** Datenbank mit Name, E-Mail, Telefon, Adresse und zuständigen Gemeinden (Mehrfachauswahl mit Suche nach Name, Kanton oder BFS-Nummer).
+- **Drei Stadien** je Gemeinde, getrennt gezählt: Gesammelt, Eingereicht, Beglaubigt.
+- **Zugang für Gemeindeverantwortliche:** «Zugang senden» schickt den Link zur öffentlichen Melde-Seite (`melden.html`) und einen persönlichen Zugangscode (gespeichert nur als SHA-256-Hash mit Salz). Ohne E-Mail-Konto wird der Code einmalig zum selbst Übermitteln angezeigt.
+- **Melde-Seite:** Angaben, Gemeinden und Stand je Gemeinde erfassen; «Meldung senden» öffnet das E-Mail-Programm mit einer fertigen Nachricht an medien@grundrechtsinitiative.ch (lesbare Übersicht und maschinenlesbarer Teil). Kein Server, keine Speicherung ausser dem eigenen Stand (ohne Code) im Browser.
+- **Eingang:** «E-Mail-Eingang abrufen» liest Meldungen per IMAP, legt die Originale im kDrive unter `Unterschriften-Portal/Meldungen` ab und übernimmt sie automatisch, wenn Absender und Zugangscode passen und keine Gemeinde einer anderen Person gehört; sonst «zu prüfen» mit Begründung (von Hand übernehmen oder ablehnen). Jede Meldung wird nur einmal übernommen, ältere überschreiben keine neueren.
+- **Gemeinden:** Tabelle aller Gemeinden mit Filter nach Kanton und Abdeckung.
+- **Auswertung:** Ziel, Sammelfrist, nötige Unterschriften pro Tag, Stand nach Kantonen, Excel-Export (Gemeinden, Kantone, Verantwortliche).
+- Daten gemeinsam im kDrive (neue Bereiche `gv`, `signatures`, `sigReports`, `portalSettings`), in der Datensicherung enthalten; Datenbankschema 5.
+
 ## [2.6.0] – 22.12.2026
 
 ### Geändert

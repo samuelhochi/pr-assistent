@@ -18,6 +18,7 @@ import base64
 import email
 import email.utils
 import html
+import hashlib
 import imaplib
 import json
 import mimetypes
@@ -45,7 +46,7 @@ sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
 import kdrive  # noqa: E402
 
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 CONFIG_PATH = Path(os.environ.get("HWA_CONFIG") or HERE / "config.json")
 SENT_LOG = Path(os.environ.get("HWA_SENT_LOG") or HERE / "sent_log.json")
 STATIC_DIR = (HERE.parent / "dist").resolve()
@@ -509,6 +510,80 @@ def fetch_media_requests(days: int = 30) -> dict:
         except Exception:
             pass
     return {"items": items, "keywords": keywords}
+
+
+# ---------------------------------------------------------------- Unterschriften-Portal: Meldungen abrufen (IMAP)
+SIG_SUBJECT = "Unterschriften-Meldung"
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+SIG_FOLDER = ("Unterschriften-Portal", "Meldungen")
+
+
+def _archive_sig_mail(raw: bytes, received: str | None, mid: str) -> tuple[str | None, bool]:
+    """Original-E-Mail im kDrive ablegen (PR_Assistent_Datenbank/Unterschriften-Portal/Meldungen). Nie überschreiben."""
+    if not kd_configured():
+        return None, False
+    try:
+        db = kd_db()
+        day = (received or now_iso())[:10]
+        name = f"{day}_{hashlib.sha256(mid.encode()).hexdigest()[:16]}.eml"
+        folder = db.p(*SIG_FOLDER)
+        rel = "/".join(SIG_FOLDER + (name,))
+
+        def run():
+            db.dav.makedirs(folder)
+            try:
+                db.dav.put(f"{folder}/{name}", raw, create_only=True, ctype="message/rfc822")
+                return True
+            except kdrive.Conflict:
+                return False  # schon abgelegt
+
+        return rel, bool(kd_call(run))
+    except Exception as e:  # noqa: BLE001 – die Meldung wird trotzdem übernommen
+        print(f"Hinweis: Meldung nicht im kDrive abgelegt ({type(e).__name__}: {e})")
+        return None, False
+
+
+def fetch_sig_reports(days: int = 60) -> dict:
+    if not mail_ready():
+        raise ApiError("Das E-Mail-Konto ist nicht eingerichtet (Admin › Zugangsdaten & Schnittstellen).")
+    since = (datetime.now() - timedelta(days=max(1, min(days, 365)))).strftime("%d-%b-%Y")
+    items, archived = [], 0
+    imap = None
+    try:
+        imap = imap_connect()
+        imap.select("INBOX", readonly=True)
+        typ, data = imap.search(None, "SINCE", since, "SUBJECT", f'"{SIG_SUBJECT}"')
+        ids = (data[0] or b"").split()[-500:]
+        for i in ids:
+            typ, msg_data = imap.fetch(i, "(BODY.PEEK[])")
+            if typ != "OK" or not msg_data or not isinstance(msg_data[0], tuple):
+                continue
+            raw = msg_data[0][1]
+            msg = email.message_from_bytes(raw)
+            subject = _dec(msg.get("Subject"))
+            if SIG_SUBJECT.lower() not in subject.lower():
+                continue
+            mid = (msg.get("Message-ID") or "").strip() or f"imap-{hashlib.sha256(raw).hexdigest()[:24]}"
+            name, addr = email.utils.parseaddr(_dec(msg.get("From")))
+            received = parse_date(msg.get("Date")) or now_iso()
+            rel, new = _archive_sig_mail(raw, received, mid)
+            archived += int(new)
+            items.append({
+                "messageId": mid, "subject": subject, "fromName": name, "fromEmail": addr.lower(),
+                "receivedAt": received, "body": _body_text(msg)[:200_000], "archivedAs": rel,
+            })
+    except imaplib.IMAP4.error as e:
+        raise ApiError(f"Anmeldung am E-Mail-Postfach fehlgeschlagen ({e}). Adresse, Passwort und Posteingangs-Server prüfen.", 502) from None
+    finally:
+        try:
+            if imap is not None:
+                imap.logout()
+        except Exception:
+            pass
+    return {"items": items, "archived": archived}
 
 
 # ---------------------------------------------------------------- LinkedIn
@@ -1240,6 +1315,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, remove_image(str(self.body().get("name", ""))))
         if path == "/api/media-requests":
             return self.json(200, fetch_media_requests(int((q.get("days") or ["30"])[0] or 30)))
+        if path == "/api/sig/fetch" and method == "POST":
+            return self.json(200, fetch_sig_reports(int((self.body() or {}).get("days", 60) or 60)))
         if path == "/api/mail" and method == "POST":
             need(can_send)
             return self.json(200, send_mail(self.body()))

@@ -301,6 +301,42 @@ class FeedSiteMailTest(unittest.TestCase):
         with self.assertRaises(server.ApiError):
             server.update_admin_config({"gmail.smtp_port": "abc"})
 
+    def test_sig_reports_from_inbox_archived_in_kdrive(self):
+        """Unterschriften-Meldungen: nur Betreff «Unterschriften-Meldung», Original im kDrive ablegen, nie doppelt."""
+        server.CFG["gmail"] = {**server.DEFAULT_CONFIG["gmail"], "address": "medien@grundrechtsinitiative.ch", "app_password": "x"}
+        db_dir = Path(tempfile.mkdtemp()) / "kDrive" / "PR_Assistent_Datenbank"
+        db_dir.mkdir(parents=True)
+        mk = lambda subj, frm, mid, body: (f"From: {frm}\r\nTo: medien@grundrechtsinitiative.ch\r\nSubject: {subj}\r\nMessage-ID: {mid}\r\nDate: Tue, 22 Dec 2026 10:00:00 +0100\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}").encode()
+        mails = {b"1": mk("Unterschriften-Meldung – Hans", "Hans <hans@example.ch>", "<m1@example.ch>", "----- BEGINN MELDUNG -----\nabc\n----- ENDE MELDUNG -----"),
+                 b"2": mk("Newsletter", "spam@example.ch", "<m2@example.ch>", "Hallo")}
+        searched = []
+
+        class FakeIMAP:
+            def __init__(self, host, port, **k): pass
+            def login(self, u, p): pass
+            def select(self, box, readonly=False): return "OK", [b"2"]
+            def search(self, charset, *crit):
+                searched.append(crit)
+                return "OK", [b"1 2"]
+            def fetch(self, i, what): return "OK", [(b"1 (BODY[] {1}", mails[i])]
+            def logout(self): pass
+
+        server.imaplib.IMAP4_SSL = FakeIMAP
+        try:
+            server.kd_connect({"mode": "local", "path": str(db_dir)})
+            r = server.fetch_sig_reports(30)
+            self.assertEqual([i["fromEmail"] for i in r["items"]], ["hans@example.ch"], "nur Meldungen, kein Newsletter")
+            self.assertIn('"Unterschriften-Meldung"', searched[0])
+            self.assertEqual(r["archived"], 1)
+            files = list((db_dir / "Unterschriften-Portal" / "Meldungen").glob("*.eml"))
+            self.assertEqual(len(files), 1)
+            self.assertTrue(files[0].name.startswith("2026-12-22_"))
+            self.assertIn(b"BEGINN MELDUNG", files[0].read_bytes())
+            self.assertEqual(r["items"][0]["archivedAs"], f"Unterschriften-Portal/Meldungen/{files[0].name}")
+            self.assertEqual(server.fetch_sig_reports(30)["archived"], 0, "nicht doppelt abgelegt")
+        finally:
+            server.kd_disconnect()
+
     def test_admin_config_masks_secrets(self):
         server.update_admin_config({"gmail.app_password": "geheim", "gmail.address": "me@gmail.com"})
         c = server.admin_config()

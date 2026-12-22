@@ -95,6 +95,14 @@ export function checkRecord(store: string, r: unknown): string | null {
       return typeof o.name === 'string' && !!o.pub && typeof o.pub === 'object' && !!o.keys && typeof o.keys === 'object' ? null : 'Tresor-Mitglied ungültig';
     case 'ideas':
       return typeof o.title === 'string' && typeof o.rating === 'string' ? null : 'Titel oder Bewertung fehlt';
+    case 'gv':
+      return typeof o.name === 'string' && typeof o.email === 'string' && Array.isArray(o.gemeinden) ? null : 'Name, E-Mail oder Gemeinden fehlen';
+    case 'signatures':
+      return Number.isInteger(o.bfs) && [o.gesammelt, o.eingereicht, o.beglaubigt].every((n) => Number.isInteger(n) && (n as number) >= 0) ? null : 'Gemeinde oder Anzahl ungültig';
+    case 'sigReports':
+      return typeof o.messageId === 'string' && typeof o.status === 'string' ? null : 'Meldung ungültig';
+    case 'portalSettings':
+      return typeof o.goal === 'number' ? null : 'Ziel fehlt';
     default:
       return null;
   }

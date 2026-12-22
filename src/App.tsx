@@ -28,11 +28,11 @@ import {
   LuSun,
   LuUndo2,
   LuUsers,
-  LuKeyRound, LuAtSign } from 'react-icons/lu';
+  LuKeyRound, LuAtSign, LuMap, LuContact, LuTable2, LuChartPie } from 'react-icons/lu';
 import * as db from './lib/db';
 import * as helper from './lib/helper';
 import { onUndoChange, redo, session, undo, undoState, isActive, getSetting, setSetting, save, log, canArea } from './lib/repo';
-import type { Area, Conflict, Draft, MediaItem, MediaRequest, NewsPlan, User } from './lib/types';
+import type { Area, Conflict, Draft, MediaItem, MediaRequest, NewsPlan, SigReport, User } from './lib/types';
 import { navigate, useHotkey, useLive, useRoute } from './components/hooks';
 import { Avatar, ConfirmHost, ContextMenuHost, Modal, Toasts, toast, toastError } from './components/ui';
 import { CommandPalette } from './components/CommandPalette';
@@ -57,6 +57,7 @@ import { TourPage } from './pages/TourPage';
 import { InnovationPage } from './pages/InnovationPage';
 import { ImagePage } from './pages/ImagePage';
 import { AdminPage } from './pages/AdminPage';
+import { PortalAuswertungPage, PortalEingangPage, PortalGemeindenPage, PortalGvPage, PortalMapPage } from './pages/PortalPages';
 import { fmtDate, nowIso } from './lib/util';
 import { autoImport } from './lib/requests';
 import { syncAllSources } from './lib/sources';
@@ -259,6 +260,7 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
   }, []);
   const requests = useLive<MediaRequest>('mediaRequests', (r) => isActive(r) && r.status === 'neu');
   const conflicts = useLive<Conflict>('conflicts', (c) => !c.resolvedAt);
+  const sigPending = useLive<SigReport>('sigReports', (r) => isActive(r) && r.status === 'zu-pruefen');
   const profiles = useLive<User>('users');
 
   // Profiländerungen (Darstellung, Signatur) übernehmen
@@ -365,11 +367,22 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
     { to: '/einstellungen', label: 'Einstellungen', icon: <LuSettings />, count: conflicts.data.length || undefined },
     { to: '/hilfe', label: 'Hilfe', icon: <LuCircleHelp /> },
   ];
-  const nav = allNav.filter((n) => (n.admin ? user.role === 'admin' : !n.area || canArea(user, n.area)));
+  // Unterschriften-Portal: eigener Bereich mit eigenem Menü (Verwaltung bleibt gemeinsam)
+  const portal = path.startsWith('/portal');
+  const portalNav: NavItem[] = [
+    { to: '/portal/karte', label: 'Karte', icon: <LuMap />, group: 'Unterschriften' },
+    { to: '/portal/verantwortliche', label: 'Gemeindeverantwortliche', icon: <LuContact /> },
+    { to: '/portal/gemeinden', label: 'Gemeinden', icon: <LuTable2 /> },
+    { to: '/portal/eingang', label: 'Eingang', icon: <LuInbox />, count: sigPending.data.length },
+    { to: '/portal/auswertung', label: 'Auswertung', icon: <LuChartPie /> },
+    ...allNav.filter((n) => ['/verlauf', '/papierkorb', '/einstellungen', '/hilfe'].includes(n.to)).map((n, i) => (i === 0 ? { ...n, group: 'Verwaltung' } : n)),
+  ];
+  const nav = (portal ? portalNav : allNav).filter((n) => (n.admin ? user.role === 'admin' : !n.area || canArea(user, n.area)));
   // Gruppenüberschriften erhalten, auch wenn das erste Element der Gruppe ausgeblendet ist
   let lastGroup = '';
   const navWithGroups = nav.map((n) => {
-    const g = n.group ?? allNav.slice(0, allNav.indexOf(n) + 1).reverse().find((x) => x.group)?.group ?? '';
+    const src = portal ? portalNav : allNav;
+    const g = n.group ?? src.slice(0, src.indexOf(n) + 1).reverse().find((x) => x.group)?.group ?? '';
     const show = g !== lastGroup;
     lastGroup = g;
     return { ...n, group: show ? g : undefined };
@@ -389,6 +402,17 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
     if (ch === 'email' || ch === 'linkedin' || ch === 'leserbrief' || ch === 'kommentar') return guard('kommunikation', <ChannelPage key={ch} channel={ch} />);
     if (path.startsWith('/entwurf/')) return guard('kommunikation', <Editor key={path} id={path.split('/')[2]} />);
     switch (path) {
+      case '/portal':
+      case '/portal/karte':
+        return <PortalMapPage />;
+      case '/portal/verantwortliche':
+        return <PortalGvPage />;
+      case '/portal/gemeinden':
+        return <PortalGemeindenPage />;
+      case '/portal/eingang':
+        return <PortalEingangPage />;
+      case '/portal/auswertung':
+        return <PortalAuswertungPage />;
       case '/dashboard':
         return <Dashboard />;
       case '/grundrechtsinitiative':
@@ -462,21 +486,29 @@ function Shell({ user: initialUser, onUserChange, onLogout }: { user: User; onUs
         <button className="btn ghost icon" aria-label={collapsed ? 'Menü ausklappen' : 'Menü einklappen'} onClick={() => (window.innerWidth < 760 ? setMenuOpen((o) => !o) : (setCollapsed(!collapsed), localStorage.setItem('hwa.sidebar', collapsed ? '0' : '1')))}>
           {window.innerWidth < 760 ? <LuMenu /> : <LuPanelLeft />}
         </button>
-        <a className="brand" href="#/dashboard">
+        <a className="brand" href={portal ? '#/portal/karte' : '#/dashboard'}>
           <img className="brand-logo" src="logo.png" alt="Grundrechtsinitiative" width={150} height={23} />
-          <span className="brand-text">
-            <small>Medien- und PR-Assistent</small>
-          </span>
         </a>
+        <nav className="area-switch" aria-label="Bereich wechseln">
+          <a href="#/dashboard" aria-current={!portal ? 'page' : undefined}>
+            <span className="as-long">Medien- und PR-Assistent</span>
+            <span className="as-short">PR-Assistent</span>
+            <span className="as-tiny">PR</span>
+          </a>
+          <a href="#/portal/karte" aria-current={portal ? 'page' : undefined}>
+            <span className="as-long">Unterschriften-Portal</span>
+            <span className="as-short">Unterschriften</span>
+          </a>
+        </nav>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Suchen und Befehle (Strg+K)">
           <LuSearch aria-hidden /> <span className="st-label">Suchen in allen Bereichen …</span>
           <kbd>Strg K</kbd>
         </button>
         <span className="spacer" />
-        <button className="btn ghost icon" disabled={!us.canUndo} onClick={doUndo} title={us.undoLabel ? `Rückgängig: ${us.undoLabel} (Strg+Z)` : 'Rückgängig (Strg+Z)'} aria-label="Rückgängig">
+        <button className="btn ghost icon undo-btn" disabled={!us.canUndo} onClick={doUndo} title={us.undoLabel ? `Rückgängig: ${us.undoLabel} (Strg+Z)` : 'Rückgängig (Strg+Z)'} aria-label="Rückgängig">
           <LuUndo2 />
         </button>
-        <button className="btn ghost icon" disabled={!us.canRedo} onClick={doRedo} title="Wiederholen (Strg+Y)" aria-label="Wiederholen">
+        <button className="btn ghost icon undo-btn" disabled={!us.canRedo} onClick={doRedo} title="Wiederholen (Strg+Y)" aria-label="Wiederholen">
           <LuRedo2 />
         </button>
         <button className="btn ghost icon" onClick={toggleTheme} aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel umschalten">

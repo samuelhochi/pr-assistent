@@ -34,7 +34,7 @@ DB_FOLDER = "PR_Assistent_Datenbank"
 DATA = "Daten"
 SOURCES = "Quellen"
 # muss mit SYNC_STORES in src/lib/types.ts übereinstimmen
-STORES = ["users", "articles", "contacts", "media", "drafts", "files", "documents", "faqs", "mediaRequests", "events", "partners", "ideas", "newsPlans", "socialAccounts", "vaultMembers"]
+STORES = ["users", "articles", "contacts", "media", "drafts", "files", "documents", "faqs", "mediaRequests", "events", "partners", "ideas", "newsPlans", "socialAccounts", "vaultMembers", "gv", "signatures", "sigReports", "portalSettings"]
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 DAV = "{DAV:}"
 

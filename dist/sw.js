@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien offline verfügbar. Anwendungsdaten liegen ausschliesslich in IndexedDB.
-const CACHE = 'hwa-2.6.0-2026-12-22T15:49:46.533Z';
-const SHELL = ['./', './index.html', './app.js', './app.css', './icon.svg', './manifest.webmanifest', './logo.png', './fonts/DMSans.woff', './fonts/DMSans-Italic.woff', './pdf.worker.min.mjs', './chunks/chunk-DY2WVFCO.js', './chunks/chunk-NRCK44IA.js', './chunks/chunk-XSL2D673.js', './chunks/chunk-ZOHGPTTD.js', './chunks/pdf-MBYSVRK5.js', './chunks/pdf.min-J5CJKFCH.js', './chunks/repo-UQUXKDOZ.js'];
+const CACHE = 'hwa-2.7.0-2026-12-22T21:25:28.255Z';
+const SHELL = ['./', './index.html', './app.js', './app.css', './icon.svg', './manifest.webmanifest', './logo.png', './fonts/DMSans.woff', './fonts/DMSans-Italic.woff', './pdf.worker.min.mjs', './chunks/chunk-LU4T5AXM.js', './chunks/chunk-P7UINDNW.js', './chunks/chunk-VHFO55TG.js', './chunks/chunk-XI7TUMO2.js', './chunks/chunk-XSL2D673.js', './chunks/pdf-5YAUZO3P.js', './chunks/pdf.min-J5CJKFCH.js', './chunks/repo-FC7KVNSW.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

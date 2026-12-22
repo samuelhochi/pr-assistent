@@ -359,8 +359,80 @@ export interface RestorePoint {
   counts: Record<string, number>;
 }
 
+// ---------------------------------------------------------------- Unterschriften-Portal
+/** Gemeindeverantwortliche Person (sammelt Unterschriften in einer oder mehreren Gemeinden). */
+export interface Gemeindeverantwortlicher extends BaseRecord {
+  name: string;
+  email: string;
+  phone?: string;
+  street?: string;
+  zip?: string;
+  city?: string;
+  /** BFS-Gemeindenummern, für die die Person zuständig ist */
+  gemeinden: number[];
+  notes?: string;
+  /** Zugangscode der Melde-Seite: nur als Hash (SHA-256 mit Salz) gespeichert */
+  codeHash?: string | null;
+  codeSalt?: string | null;
+  codeIssuedAt?: string | null;
+  /** Zeitpunkt der zuletzt übernommenen Meldung (laut Melde-Seite) */
+  lastReportAt?: string | null;
+}
+
+/** Stand der Unterschriften einer Gemeinde. Die drei Stadien zählen getrennt (jede Unterschrift steht in genau einem). */
+export interface SignatureCount extends BaseRecord {
+  /** BFS-Gemeindenummer; id = `bfs-<nummer>` */
+  bfs: number;
+  gesammelt: number;
+  eingereicht: number;
+  beglaubigt: number;
+  source: 'meldung' | 'manuell';
+  gvId?: string | null;
+  reportId?: string | null;
+}
+
+export type SigReportStatus = 'uebernommen' | 'zu-pruefen' | 'abgelehnt' | 'veraltet';
+/** Eingegangene Meldung einer gemeindeverantwortlichen Person (aus dem E-Mail-Eingang). */
+export interface SigReport extends BaseRecord {
+  messageId: string;
+  receivedAt: string;
+  fromEmail: string;
+  fromName?: string;
+  subject: string;
+  status: SigReportStatus;
+  /** Gründe, warum die Meldung geprüft werden muss */
+  reasons: string[];
+  gvId?: string | null;
+  /** entschlüsselte Meldung (ohne Zugangscode) */
+  payload?: ReportData | null;
+  /** Ablage der Original-E-Mail im kDrive (Unterschriften-Portal/Meldungen) */
+  archivedAs?: string | null;
+}
+
+export interface ReportData {
+  email: string;
+  name: string;
+  phone?: string;
+  street?: string;
+  zip?: string;
+  city?: string;
+  /** Stand je Gemeinde: g = gesammelt, e = eingereicht, bg = beglaubigt */
+  gemeinden: { b: number; g: number; e: number; bg: number }[];
+  at: string;
+  note?: string;
+}
+
+export interface PortalSettings extends BaseRecord {
+  /** id = 'einstellungen' */
+  goal: number;
+  deadline?: string | null;
+  startDate?: string | null;
+  /** Adresse der Melde-Seite (Link in der Zugangs-E-Mail) */
+  reportUrl: string;
+}
+
 /** Tabellen, die zwischen Geräten synchronisiert werden. */
-export const SYNC_STORES = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas', 'newsPlans', 'socialAccounts', 'vaultMembers'] as const;
+export const SYNC_STORES = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas', 'newsPlans', 'socialAccounts', 'vaultMembers', 'gv', 'signatures', 'sigReports', 'portalSettings'] as const;
 export type SyncStore = (typeof SYNC_STORES)[number];
 
 export interface Dataset {
@@ -379,6 +451,10 @@ export interface Dataset {
   newsPlans: NewsPlan[];
   socialAccounts: SocialAccount[];
   vaultMembers: VaultMember[];
+  gv: Gemeindeverantwortlicher[];
+  signatures: SignatureCount[];
+  sigReports: SigReport[];
+  portalSettings: PortalSettings[];
   changelog: ChangeEntry[];
   settings: Setting[];
   syncHistory: SyncEntry[];

@@ -248,7 +248,7 @@ export async function setSetting(key: string, value: unknown) {
 
 // ---------- Datensatz-Snapshot und Wiederherstellungspunkte ----------
 export async function snapshot(): Promise<Dataset> {
-  const names = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas', 'newsPlans', 'socialAccounts', 'vaultMembers', 'changelog', 'settings', 'syncHistory'] as const;
+  const names = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'documents', 'faqs', 'mediaRequests', 'events', 'partners', 'ideas', 'newsPlans', 'socialAccounts', 'vaultMembers', 'gv', 'signatures', 'sigReports', 'portalSettings', 'changelog', 'settings', 'syncHistory'] as const;
   const values = await Promise.all(names.map((n) => db.all<never>(n)));
   return Object.fromEntries(names.map((n, i) => [n, values[i]])) as unknown as Dataset;
 }

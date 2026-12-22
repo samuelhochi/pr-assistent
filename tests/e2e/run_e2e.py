@@ -60,7 +60,7 @@ def step(name):
                 results.append((name, True, f"{time.time() - t:.1f}s"))
                 print(f"  ✓ {name}")
             except Exception as e:  # noqa: BLE001
-                results.append((name, False, str(e).splitlines()[0][:300]))
+                results.append((name, False, (str(e).splitlines() or [type(e).__name__])[0][:300]))
                 print(f"  ✗ {name}: {e}")
                 try:
                     a[0].screenshot(path=str(ART / f"fehler-{len(results):02d}.png"), full_page=True)
@@ -193,6 +193,7 @@ def main():
             page.on("console", lambda m: m.type == "error" and console_errors.append(m.text))
             page.on("pageerror", lambda e: console_errors.append(str(e)))
             run_main_flow(page, tmp)
+            run_portal_flow(page, tmp)
             run_shared_flow(browser, page, tmp)
             run_real_sources(page, tmp)
             browser.close()
@@ -995,7 +996,7 @@ def run_main_flow(page: Page, tmp: Path):
         assert st["dmLoaded"], "DM Sans nicht geladen"
         for w, h, name in ((820, 1180, "tablet"), (390, 844, "smartphone")):
             page.set_viewport_size({"width": w, "height": h})
-            for route in ("dashboard", "kontakte", "email?neu=1"):
+            for route in ("dashboard", "kontakte", "email?neu=1", "portal/karte", "portal/gemeinden"):
                 page.goto(BASE + "/#/" + route)
                 page.wait_for_timeout(400)
                 over = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -1004,6 +1005,189 @@ def run_main_flow(page: Page, tmp: Path):
             page.wait_for_timeout(300)
             page.screenshot(path=str(ART / f"11-{name}.png"), full_page=False)
         page.set_viewport_size({"width": 1440, "height": 900})
+    _(page)
+
+
+def run_portal_flow(page: Page, tmp: Path):
+    print("Unterschriften-Portal")
+    state: dict = {}
+
+    @step("Portal: Bereich wechseln, Karte mit allen 2113 Gemeinden")
+    def _(page):
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.goto(BASE + "/#/dashboard")
+        sw = page.get_by_role("navigation", name="Bereich wechseln")
+        expect(sw.get_by_role("link", name="Medien- und PR-Assistent")).to_have_attribute("aria-current", "page")
+        sw.get_by_role("link", name="Unterschriften-Portal").click()
+        expect(page.get_by_role("heading", name="Karte", exact=True)).to_be_visible()
+        expect(sw.get_by_role("link", name="Unterschriften-Portal")).to_have_attribute("aria-current", "page")
+        nav = page.get_by_role("navigation", name="Hauptnavigation")
+        for label in ("Karte", "Gemeindeverantwortliche", "Gemeinden", "Eingang", "Auswertung", "Einstellungen"):
+            expect(nav.get_by_role("link", name=re.compile(f"^{label}"))).to_be_visible()
+        expect(nav.get_by_role("link", name="News-E-Mail")).to_have_count(0)
+        expect(page.locator(".map-svg path.m-g")).to_have_count(2113)
+        expect(page.locator(".map-svg path.m-kt")).to_have_count(26)
+        page.screenshot(path=str(ART / "20-portal-karte.png"))
+    _(page)
+
+    @step("Portal: Gemeindeverantwortliche erfassen, Gemeinden zuordnen, Doppelte verhindern")
+    def _(page):
+        page.get_by_role("navigation", name="Hauptnavigation").get_by_role("link", name="Gemeindeverantwortliche").click()
+        expect(page.get_by_role("heading", name="Noch keine Gemeindeverantwortlichen")).to_be_visible()
+        for name, mail, gems in (("Hans Sammler", "hans@example.ch", ["Winterthur", "Wiesendangen"]), ("Maria Beispiel", "maria@example.ch", ["Zürich"])):
+            page.get_by_role("button", name="Person erfassen").click()
+            dlg = page.get_by_role("dialog")
+            dlg.get_by_label("Name", exact=True).fill(name)
+            dlg.get_by_label("E-Mail-Adresse").fill(mail)
+            dlg.get_by_label("Telefon").fill("079 000 00 00")
+            for g in gems:
+                dlg.get_by_placeholder("Gemeinde suchen").fill(g)
+                dlg.locator(".gp-list button", has_text=g).first.click()
+            expect(dlg.locator(".gp-chip")).to_have_count(len(gems))
+            dlg.get_by_role("button", name="Speichern").click()
+            expect(dlg).to_have_count(0)
+        # gleiche E-Mail-Adresse ein zweites Mal
+        page.get_by_role("button", name="Person erfassen").click()
+        dlg = page.get_by_role("dialog")
+        dlg.get_by_label("Name", exact=True).fill("Doppelt")
+        dlg.get_by_label("E-Mail-Adresse").fill("HANS@example.ch")
+        dlg.get_by_role("button", name="Speichern").click()
+        expect(dlg.get_by_role("alert")).to_contain_text("bereits bei einer anderen Person")
+        dlg.get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("table.data tbody tr")).to_have_count(2)
+        expect(page.locator("tr", has_text="Hans Sammler")).to_contain_text("Winterthur, Wiesendangen")
+        # Daten liegen gemeinsam im kDrive
+        assert len(list((kdrive_dir(tmp) / "Daten" / "gv").glob("*.json"))) == 2, "Gemeindeverantwortliche nicht im kDrive"
+        page.screenshot(path=str(ART / "21-portal-verantwortliche.png"))
+    _(page)
+
+    @step("Portal: Zugang senden (ohne E-Mail-Konto → Code zum selbst Übermitteln), Code nur als Hash gespeichert")
+    def _(page):
+        page.locator("tr", has_text="Hans Sammler").get_by_role("button", name="Zugang senden").click()
+        page.get_by_role("dialog").get_by_role("button", name="Zugang senden").click()
+        dlg = page.get_by_role("dialog", name="Zugang selbst übermitteln")
+        expect(dlg).to_contain_text("konnte nicht gesendet werden")
+        code = dlg.locator(".gv-code").inner_text().strip()
+        assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", code), code
+        expect(dlg.locator("textarea")).to_contain_text("melden.html")
+        state["code"] = code
+        dlg.get_by_role("button", name="Schliessen").click()
+        expect(page.locator("tr", has_text="Hans Sammler")).to_contain_text("seit")
+        raw = "".join(f.read_text() for f in (kdrive_dir(tmp) / "Daten" / "gv").glob("*.json"))
+        assert code not in raw and code.replace("-", "") not in raw, "Zugangscode im Klartext gespeichert!"
+        assert '"codeHash"' in raw
+    _(page)
+
+    @step("Portal: Gemeinde auf der Karte suchen, Stand von Hand erfassen, Farbe ändert sich")
+    def _(page):
+        page.get_by_role("navigation", name="Hauptnavigation").get_by_role("link", name="Karte").click()
+        page.get_by_label("Gemeinde auf der Karte suchen").fill("Wiesendangen")
+        page.locator(".map-search .gp-list button", has_text="Wiesendangen").click()
+        side = page.get_by_role("complementary", name="Ausgewählte Gemeinde")
+        expect(side.get_by_role("heading", name="Wiesendangen")).to_be_visible()
+        expect(side).to_contain_text("Hans Sammler")
+        side.get_by_label("Gesammelt").fill("30")
+        side.get_by_label("Beglaubigt").fill("12")
+        side.get_by_role("button", name="Stand speichern").click()
+        expect(page.locator(".toasts")).to_contain_text("Stand für Wiesendangen gespeichert")
+        expect(side.locator(".gd-total .value")).to_have_text("42")
+        expect(page.locator(".map-svg path[data-b='298']")).to_have_class(re.compile("m-s2"))
+        page.locator(".map-card .chip", has_text="Gemeindeverantwortliche").click()
+        expect(page.locator(".map-svg path[data-b='298']")).to_have_class(re.compile("m-cov"))
+        expect(page.locator(".map-svg path[data-b='351']")).to_have_class(re.compile("m-nocov"))
+        page.locator(".map-card .chip", has_text="Total").click()
+        page.screenshot(path=str(ART / "22-portal-karte-gemeinde.png"))
+    _(page)
+
+    @step("Melde-Seite: anmelden, Gemeinden und Zahlen erfassen, E-Mail-Text erzeugen")
+    def _(page):
+        page.goto(BASE + "/melden.html")
+        expect(page.get_by_role("heading", name="Stand der Unterschriften melden")).to_be_visible()
+        page.get_by_label("E-Mail-Adresse").fill("hans@example.ch")
+        page.get_by_label("Zugangscode").fill("kurz")
+        page.get_by_role("button", name="Weiter").click()
+        expect(page.get_by_role("alert")).to_contain_text("8 Zeichen")
+        page.get_by_label("Zugangscode").fill(state["code"].lower())
+        page.get_by_role("button", name="Weiter").click()
+        page.get_by_label("Name").fill("Hans Sammler")
+        page.get_by_label("Telefon").fill("079 111 22 33")
+        page.get_by_label("PLZ").fill("8400")
+        page.get_by_label("Ort").fill("Winterthur")
+        for g in ("Winterthur", "Wiesendangen"):
+            page.get_by_placeholder("Gemeinde suchen").fill(g)
+            page.locator(".gp-list button", has_text=g).first.click()
+        page.get_by_label("Winterthur (ZH): gesammelt").fill("120")
+        page.get_by_label("Winterthur (ZH): eingereicht").fill("40")
+        page.get_by_label("Winterthur (ZH): beglaubigt").fill("20")
+        page.get_by_label("Wiesendangen (ZH): gesammelt").fill("35")
+        expect(page.locator(".melden-table tfoot")).to_contain_text("215")
+        page.screenshot(path=str(ART / "23-melde-seite.png"), full_page=True)
+        page.get_by_role("button", name="E-Mail-Text kopieren").click()
+        text = page.get_by_label("Text der Meldung").input_value()
+        assert "Winterthur (ZH): 120 / 40 / 20" in text and "BEGINN MELDUNG" in text, text
+        assert state["code"] not in text.split("BEGINN")[0], "Code steht lesbar im Text"
+        state["text"] = text
+        # nichts wird auf einem Server gespeichert; nur der eigene Stand ohne Code im Browser
+        saved = page.evaluate("localStorage.getItem('gr.melden.v1')")
+        assert '"b":230' in saved and '"g":120' in saved, saved
+        assert state["code"].replace("-", "") not in saved.upper().replace("-", ""), "Zugangscode im Browser gespeichert"
+    _(page)
+
+    @step("Eingang: Meldung aus dem E-Mail-Eingang übernehmen, fremde Meldung zur Prüfung")
+    def _(page):
+        mails = [{"messageId": "<m1@example.ch>", "receivedAt": "2026-12-22T09:00:00Z", "fromEmail": "hans@example.ch", "fromName": "Hans Sammler", "subject": "Unterschriften-Meldung – Hans Sammler", "body": state["text"], "archivedAs": "Unterschriften-Portal/Meldungen/2026-12-22_a.eml"}]
+        page.route("**/api/sig/fetch", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"items": mails, "archived": len(mails)})))
+        page.goto(BASE + "/#/portal/eingang")
+        page.get_by_role("button", name="E-Mail-Eingang abrufen").click()
+        expect(page.locator(".toasts")).to_contain_text("1 neue Meldung(en): 1 übernommen")
+        expect(page.locator(".report").first).to_contain_text("übernommen")
+        # zweimal abrufen: nichts doppelt
+        page.get_by_role("button", name="E-Mail-Eingang abrufen").click()
+        expect(page.locator(".toasts")).to_contain_text("Keine neuen Meldungen")
+        # dieselbe Meldung von einer fremden Adresse → zu prüfen
+        mails.append({**mails[0], "messageId": "<m2@example.ch>", "fromEmail": "fremd@example.ch", "receivedAt": "2026-12-22T09:30:00Z"})
+        page.get_by_role("button", name="E-Mail-Eingang abrufen").click()
+        expect(page.locator(".toasts")).to_contain_text("1 zu prüfen")
+        card = page.locator(".report", has_text="zu prüfen")
+        expect(card).to_contain_text("Absender fremd@example.ch passt nicht")
+        page.screenshot(path=str(ART / "24-portal-eingang.png"))
+        card.get_by_role("button", name="Ablehnen").click()
+        expect(page.locator(".report", has_text="abgelehnt")).to_have_count(1)
+        page.unroute("**/api/sig/fetch")
+        # übernommene Werte: Karte und Person aktualisiert
+        page.goto(BASE + "/#/portal/gemeinden")
+        page.get_by_label("Gemeinden suchen").fill("Winterthur")
+        row = page.locator("tr", has_text="Winterthur").first
+        expect(row).to_contain_text("120")
+        expect(row).to_contain_text("180")
+        page.get_by_label("Gemeinden suchen").fill("Wiesendangen")
+        expect(page.locator("tr", has_text="Wiesendangen").first).to_contain_text("35")
+        page.goto(BASE + "/#/portal/verantwortliche")
+        expect(page.locator("tr", has_text="Hans Sammler")).to_contain_text("079 111 22 33")
+        expect(page.locator("tr", has_text="Hans Sammler")).to_contain_text("215")
+    _(page)
+
+    @step("Auswertung: Ziel und Sammelfrist, Kantone, Excel-Export")
+    def _(page):
+        page.goto(BASE + "/#/portal/auswertung")
+        page.get_by_label("Ziel (Unterschriften)").fill("1000")
+        page.get_by_label("Sammelfrist (Ende)").fill((date.today() + timedelta(days=100)).isoformat())
+        page.get_by_role("button", name="Einstellungen speichern").click()
+        expect(page.locator(".toasts")).to_contain_text("Einstellungen gespeichert")
+        expect(page.locator(".kpi", has_text="Total")).to_contain_text(re.compile(r"22 % von 1.000"))
+        expect(page.locator(".kpi", has_text="Sammelfrist")).to_contain_text("noch 100 Tage")
+        expect(page.locator("tr", has_text="ZH").first).to_contain_text("215")
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Excel exportieren").click()
+        path = dl.value.path()
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            assert any("sheet3" in n for n in names), names
+            strings = z.read("xl/sharedStrings.xml").decode() if "xl/sharedStrings.xml" in names else "".join(z.read(n).decode() for n in names if n.startswith("xl/worksheets/"))
+            assert "Winterthur" in strings and "Hans Sammler" in strings
+        page.screenshot(path=str(ART / "25-portal-auswertung.png"), full_page=True)
+        page.goto(BASE + "/#/dashboard")
+
     _(page)
 
 

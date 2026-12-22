@@ -49,6 +49,32 @@ export function HelpPage() {
             </li>
           </ul>
         </section>
+        <section className="card card-pad help-doc span-2">
+          <h2>Unterschriften-Portal</h2>
+          <p>
+            Oben neben dem Logo wechseln Sie zwischen <strong>Medien- und PR-Assistent</strong> und <strong>Unterschriften-Portal</strong>. Das Portal ist ein Netzwerk von Gemeindeverantwortlichen: Jede Gemeinde erhält eine verantwortliche Person, die den Stand der Unterschriften meldet. Alle Daten liegen gemeinsam im kDrive.
+          </p>
+          <ul>
+            <li>
+              <strong>Karte:</strong> alle 2113 Gemeinden der Schweiz (Grenzen swisstopo/BFS, Stand 01.01.2026). Die Farbe zeigt die Anzahl Unterschriften; «Gemeindeverantwortliche» zeigt, wo noch niemand zuständig ist. Klick auf eine Gemeinde: Stand von Hand ändern, Person zuordnen.
+            </li>
+            <li>
+              <strong>Drei Stadien, getrennt gezählt:</strong> Gesammelt (noch nicht eingereicht), Eingereicht (bei der Gemeinde zur Stimmrechtsbescheinigung), Beglaubigt (bescheinigt). Jede Unterschrift steht in genau einem Stadium; das Total ist die Summe.
+            </li>
+            <li>
+              <strong>Gemeindeverantwortliche:</strong> Name, E-Mail, Telefon, Adresse und zuständige Gemeinden (mehrere möglich). «Zugang senden» schickt per E-Mail den Link zur Melde-Seite und einen persönlichen Zugangscode; gespeichert wird nur ein Hash des Codes. Ein neuer Code ersetzt den alten.
+            </li>
+            <li>
+              <strong>Melde-Seite</strong> (<span className="mono">…/melden.html</span>): Die Person meldet dort ihre Angaben, Gemeinden und den aktuellen Stand je Gemeinde. «Meldung senden» öffnet ihr E-Mail-Programm mit einer fertigen Nachricht an medien@grundrechtsinitiative.ch. Die Seite speichert nichts auf einem Server.
+            </li>
+            <li>
+              <strong>Eingang:</strong> «E-Mail-Eingang abrufen» liest die Meldungen (Betreff «Unterschriften-Meldung»), legt die Originale im kDrive unter <span className="mono">PR_Assistent_Datenbank\Unterschriften-Portal\Meldungen</span> ab und übernimmt sie automatisch, wenn Absender und Zugangscode passen und die Gemeinden niemand anderem gehören. Sonst erscheinen sie als «zu prüfen» und können von Hand übernommen oder abgelehnt werden. Eine ältere Meldung überschreibt nie eine neuere.
+            </li>
+            <li>
+              <strong>Auswertung:</strong> Fortschritt zum Ziel, Sammelfrist, nötige Unterschriften pro Tag, Stand nach Kantonen, Export nach Excel. Ziel, Sammelfrist und Adresse der Melde-Seite stellen Sie dort ein.
+            </li>
+          </ul>
+        </section>
         <section className="card card-pad help-doc">
           <h2>Erste Schritte</h2>
           <ol>

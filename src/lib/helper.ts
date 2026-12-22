@@ -168,6 +168,18 @@ export interface MailPayload {
   attachments?: { name: string; type: string; b64: string }[];
   test?: boolean;
 }
+/** Unterschriften-Portal: Meldungen aus dem E-Mail-Eingang (Betreff «Unterschriften-Meldung»); Originale werden im kDrive abgelegt. */
+export interface SigMail {
+  messageId: string;
+  receivedAt: string;
+  fromEmail: string;
+  fromName: string;
+  subject: string;
+  body: string;
+  archivedAs?: string | null;
+}
+export const sigFetch = (days = 60) => post<{ items: SigMail[]; archived: number }>('/api/sig/fetch', { days }, 120000);
+
 export const sendMail = (p: MailPayload) => post<{ sent: string[]; skipped: string[] }>('/api/mail', p, 120000);
 
 export interface LinkedInPayload {

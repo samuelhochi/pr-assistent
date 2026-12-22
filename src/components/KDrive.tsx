@@ -13,7 +13,7 @@ export const DEFAULT_DRIVE_ID = '5386921';
 export const KDRIVE_DEFAULT_USER = 'medien@grundrechtsinitiative.ch';
 const STORE_LABEL: Record<string, string> = {
   users: 'Profile', articles: 'Grundpositionen', contacts: 'Kontakte', media: 'Medienartikel', drafts: 'Entwürfe', files: 'Dateien', documents: 'Dokumente', faqs: 'Fragen', mediaRequests: 'Medienanfragen',
-  events: 'Tournee-Termine', partners: 'Partner', ideas: 'Ideen', newsPlans: 'Geplante Versände', socialAccounts: 'Social-Media-Accounts', vaultMembers: 'Tresor-Zugänge',
+  events: 'Tournee-Termine', partners: 'Partner', ideas: 'Ideen', newsPlans: 'Geplante Versände', socialAccounts: 'Social-Media-Accounts', vaultMembers: 'Tresor-Zugänge', gv: 'Gemeindeverantwortliche', signatures: 'Unterschriften je Gemeinde', sigReports: 'Unterschriften-Meldungen', portalSettings: 'Portal-Einstellungen',
 };
 
 export function useShared(): SharedState {

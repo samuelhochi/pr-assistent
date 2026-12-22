@@ -2,7 +2,7 @@
 // Bewusst schlanke Eigenimplementierung mit Dexie-ähnlicher API (siehe README, Abschnitt «Technik»).
 
 export const DB_NAME = 'heimat-und-werte';
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const STORES = [
   'users',
@@ -25,6 +25,10 @@ export const STORES = [
   'newsPlans',
   'socialAccounts',
   'vaultMembers',
+  'gv',
+  'signatures',
+  'sigReports',
+  'portalSettings',
   /** nur auf diesem Computer: eigener privater Tresor-Schlüssel (verschlüsselt), nie synchronisiert oder gesichert */
   'vaultLocal',
 ] as const;
@@ -84,6 +88,10 @@ const MIGRATIONS: Record<number, (db: IDBDatabase, tx: IDBTransaction) => void> 
   // Version 4: Social-Media-Accounts und Passwort-Tresor. Bestehende Daten bleiben unverändert.
   4: (db) => {
     for (const s of ['socialAccounts', 'vaultMembers', 'vaultLocal'] as const) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+  },
+  // Version 5: Unterschriften-Portal. Bestehende Daten bleiben unverändert.
+  5: (db) => {
+    for (const s of ['gv', 'signatures', 'sigReports', 'portalSettings'] as const) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
   },
 };
 const STORES_V1 = ['users', 'articles', 'contacts', 'media', 'drafts', 'files', 'changelog', 'settings', 'syncHistory', 'conflicts', 'restorePoints'] as const;

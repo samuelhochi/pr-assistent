@@ -12,9 +12,11 @@ cpSync('public', 'dist', { recursive: true });
 // PDF-Leser (pdf.js) als eigener Worker für das Einlesen der Grundpositionen
 cpSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'dist/pdf.worker.min.mjs');
 writeFileSync('dist/index.html', readFileSync('index.html', 'utf8').replaceAll('%VERSION%', pkg.version));
+// Melde-Seite für Gemeindeverantwortliche (öffentlich, ohne Anmeldung)
+writeFileSync('dist/melden.html', readFileSync('melden.html', 'utf8').replaceAll('%VERSION%', pkg.version));
 
 const options = {
-  entryPoints: { app: 'src/main.tsx' },
+  entryPoints: { app: 'src/main.tsx', melden: 'src/melden/main.tsx' },
   external: ['fonts/*'],
   bundle: true,
   splitting: true,
