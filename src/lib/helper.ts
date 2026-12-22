@@ -1,4 +1,4 @@
-// Verbindung zum lokalen Helfer (127.0.0.1): Anmeldung, Gmail, LinkedIn, Feeds, Medienanfragen, Administration.
+// Verbindung zum lokalen Helfer (127.0.0.1): Anmeldung, E-Mail, LinkedIn, Feeds, Medienanfragen, Administration.
 // Zugangsdaten liegen nur im Helfer auf dem eigenen Computer, nie in der App oder im Repository.
 import { getSetting, setSetting } from './repo';
 import type { Area, Role } from './types';

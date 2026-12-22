@@ -244,7 +244,7 @@ def run_main_flow(page: Page, tmp: Path):
         connect_local(page, str(tmp / "gibt-es-nicht"))
         expect(page.get_by_role("alert")).to_contain_text("existiert auf diesem Computer nicht")
         page.get_by_label("Direkt per WebDAV (nur kSuite Pro)").check()
-        expect(page.get_by_label("E-Mail des gemeinsamen Infomaniak-Kontos")).to_have_value("info@autokratie.ch")
+        expect(page.get_by_label("E-Mail des gemeinsamen Infomaniak-Kontos")).to_have_value("medien@grundrechtsinitiative.ch")
         connect_kdrive(page, "falsches-App-Passwort")
         expect(page.get_by_role("alert")).to_contain_text("kDrive-Anmeldung abgelehnt")
         # Verbinden über den Ordner der kDrive-App (übergeordneter Ordner genügt, der Helfer sucht darin)
@@ -350,7 +350,7 @@ def run_main_flow(page: Page, tmp: Path):
         expect(page.locator(".preview .key, .preview strong").first).to_be_visible()
         # Ohne Gmail-Konfiguration ist der Versand gesperrt, mit klarem Hinweis
         expect(page.get_by_role("button", name="An 2 Kontakte senden …")).to_be_disabled()
-        expect(page.get_by_text("Gmail ist im Helfer nicht eingerichtet")).to_be_visible()
+        expect(page.get_by_text("Das E-Mail-Konto ist im Helfer nicht eingerichtet")).to_be_visible()
         page.keyboard.press("Control+s")
         expect(page.locator(".toasts")).to_contain_text("Gespeichert")
         page.screenshot(path=str(ART / "02-editor-email.png"), full_page=True)
@@ -530,7 +530,7 @@ def run_main_flow(page: Page, tmp: Path):
     def _(page):
         page.goto(BASE + "/#/email")
         page.get_by_role("link", name="Rundmail November").click()
-        expect(page.get_by_text("Gmail ist im Helfer nicht eingerichtet")).to_be_visible()
+        expect(page.get_by_text("Das E-Mail-Konto ist im Helfer nicht eingerichtet")).to_be_visible()
         expect(page.get_by_text("Der lokale Helfer läuft nicht")).to_have_count(0)
     _(page)
 
@@ -829,14 +829,24 @@ def run_main_flow(page: Page, tmp: Path):
         d.get_by_role("button", name="Passwort speichern").click()
         expect(page.locator(".toasts")).to_contain_text("Passwort geändert")
         page.get_by_role("button", name="Kontoverknüpfungen").click()
-        expect(page.locator(".card", has_text="E-Mail-Konto (Gmail)").first).to_contain_text("nicht verbunden")
+        expect(page.locator(".card", has_text="E-Mail-Konto").first).to_contain_text("nicht verbunden")
         expect(page.locator(".card", has_text="ChatGPT / OpenAI").first).to_contain_text("manuell")
         page.get_by_role("button", name="Zugangsdaten & Schnittstellen").click()
         page.get_by_label("Stichwörter für Medienanfragen").fill("Medienanfrage\nInterview\nTalkshow")
+        # E-Mail-Konto medien@grundrechtsinitiative.ch: Server ergeben sich aus der Adresse, Passwort nur geschützt
+        expect(page.get_by_label("Postausgang (SMTP)")).to_have_attribute("placeholder", "mail.grundrechtsinitiative.ch")
+        expect(page.get_by_label("Kopie in «Gesendet»")).to_have_value("ja")
+        page.get_by_label("E-Mail-Adresse", exact=True).fill("medien@grundrechtsinitiative.ch")
+        page.get_by_label("Passwort", exact=True).fill("Postfach-Test-Passwort-9")
         page.get_by_role("button", name="Speichern", exact=True).click()
         expect(page.locator(".toasts")).to_contain_text("Zugangsdaten gespeichert")
         cfg = json.loads((tmp / "config.json").read_text())
         assert cfg["media_keywords"] == ["Medienanfrage", "Interview", "Talkshow"], cfg["media_keywords"]
+        assert cfg["gmail"]["address"] == "medien@grundrechtsinitiative.ch", cfg["gmail"]
+        assert "Postfach-Test-Passwort-9" not in (tmp / "config.json").read_text(), "Passwort im Klartext"
+        page.get_by_role("button", name="Kontoverknüpfungen").click()
+        expect(page.locator(".card", has_text="E-Mail-Konto").first).to_contain_text("eingerichtet")
+        expect(page.locator(".card", has_text="E-Mail-Konto").first).to_contain_text("medien@grundrechtsinitiative.ch")
         logout(page)
         login(page, *USER, OWN_PW)
         expect(page.get_by_role("alert")).to_contain_text("stimmen nicht überein")

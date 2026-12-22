@@ -13,7 +13,7 @@ import { CHANNEL_LABEL, MEDIA_STATE_LABEL, STATUS_LABEL, type Channel, type Draf
 import { download, fileStamp, fmtDate, fmtDateTime, uuid } from '../lib/util';
 
 const INTRO: Record<Channel, string> = {
-  email: 'Entwürfe aus den Grundpositionen, Versand über Gmail an die E-Mail-Versandliste.',
+  email: 'Entwürfe aus den Grundpositionen, Versand über medien@grundrechtsinitiative.ch an die E-Mail-Versandliste.',
   linkedin: 'Kurze Beiträge mit optionalem Bild, Veröffentlichung über Ihr LinkedIn-Profil.',
   leserbrief: 'Leserbriefe zu gefundenen Medienartikeln – Versand per E-Mail oder als PDF-Brief.',
   kommentar: 'Kurztexte zu Medienartikeln. Sie fügen den Text selbst auf der Artikelseite ein.',

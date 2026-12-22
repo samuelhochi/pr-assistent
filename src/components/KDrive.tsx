@@ -9,8 +9,8 @@ import { download, fmtDateTime } from '../lib/util';
 
 /** Standard-kDrive der Grundrechtsinitiative (Zahl nach «/drive/» in der kDrive-Adresse). */
 export const DEFAULT_DRIVE_ID = '5386921';
-/** Gemeinsames kDrive-Konto aller Benutzer (wird später auf medien@grundrechtsinitiative.ch umbenannt). */
-export const KDRIVE_DEFAULT_USER = 'info@autokratie.ch';
+/** Gemeinsames kDrive-Konto aller Benutzer (bis 22.12.2026: info@autokratie.ch). */
+export const KDRIVE_DEFAULT_USER = 'medien@grundrechtsinitiative.ch';
 const STORE_LABEL: Record<string, string> = {
   users: 'Profile', articles: 'Grundpositionen', contacts: 'Kontakte', media: 'Medienartikel', drafts: 'Entwürfe', files: 'Dateien', documents: 'Dokumente', faqs: 'Fragen', mediaRequests: 'Medienanfragen',
   events: 'Tournee-Termine', partners: 'Partner', ideas: 'Ideen', newsPlans: 'Geplante Versände', socialAccounts: 'Social-Media-Accounts', vaultMembers: 'Tresor-Zugänge',

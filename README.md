@@ -7,7 +7,7 @@ Lokal, offline nutzbar, **ohne automatische KI-Funktionen** – Gestaltung im St
 
 | Weg | Wofür | So geht's |
 | --- | --- | --- |
-| **Lokal mit Helfer** (empfohlen) | Alles inkl. Gmail, LinkedIn, Mediensuche | `helper\Helfer starten.bat` doppelklicken → Browser öffnet http://127.0.0.1:8765 |
+| **Lokal mit Helfer** (empfohlen) | Alles inkl. E-Mail-Versand, LinkedIn, Mediensuche | `helper\Helfer starten.bat` doppelklicken → Browser öffnet http://127.0.0.1:8765 |
 | **GitHub Pages** | Gleiche App aus dem Internet; Helfer muss trotzdem laufen | https://samuelhochi.github.io/pr-assistent/ (Helfer-Schlüssel auf der Anmeldeseite eintragen) |
 
 ### Erster Start und Anmeldung (ein Computer, ein Benutzer)
@@ -16,7 +16,7 @@ Lokal, offline nutzbar, **ohne automatische KI-Funktionen** – Gestaltung im St
 2. Beim ersten Öffnen auf diesem Computer mit dem **Einrichtungszugang** anmelden: Name `Admin`, E-Mail `medien@grundrechtsinitiative.ch` und das gemeinsame Einrichtungspasswort (wird intern weitergegeben, steht nicht im Code).
 3. Die App verlangt sofort ein **persönliches Konto**: eigener Name und eigenes Passwort; die E-Mail-Adresse `medien@grundrechtsinitiative.ch` ist für alle gleich. Passwort (mind. 12 Zeichen, Gross-/Kleinbuchstaben, Ziffer).
 4. Ab jetzt meldet man sich auf diesem Computer nur noch mit dem persönlichen Konto an. Die Anmeldung als Admin ist hier nicht mehr möglich.
-5. **kDrive-App** installieren (https://faq.infomaniak.com/2374), mit dem gemeinsamen Konto `info@autokratie.ch` anmelden und den Ordner `PR_Assistent_Datenbank` synchronisieren (am besten «immer auf diesem Gerät behalten»).
+5. **kDrive-App** installieren (https://faq.infomaniak.com/2374), mit dem gemeinsamen Konto `medien@grundrechtsinitiative.ch` anmelden und den Ordner `PR_Assistent_Datenbank` synchronisieren (am besten «immer auf diesem Gerät behalten»).
 6. **Mit kDrive verbinden** (einmal pro Computer): «Über die kDrive-App» wählen und auf «Mit kDrive verbinden» klicken. Der Helfer sucht den Ordner im kDrive-Ordner des Benutzers selbst; sonst den Pfad aus dem Explorer einfügen. Auf einem Computer mit bisherigen Daten fragt die App einmal, ob diese auf das kDrive übertragen werden sollen.
 
 Alle Benutzer haben dieselben Rechte (keine Rollen). Name und Passwort ändern unter **Admin › Mein Konto**.
@@ -79,7 +79,7 @@ Schriften: DM Sans liegt in `public/fonts` (SIL Open Font License). **Unbounded*
 
 ## Funktionen
 
-- **Vier Bereiche:** E-Mail (Gmail an Kontakte, Testmail), LinkedIn (mit Bild), Leserbrief (E-Mail an Redaktion oder PDF-Brief), Kommentar (kopieren, als erledigt markieren).
+- **Vier Bereiche:** E-Mail (über medien@grundrechtsinitiative.ch an Kontakte, Testmail), LinkedIn (mit Bild), Leserbrief (E-Mail an Redaktion oder PDF-Brief), Kommentar (kopieren, als erledigt markieren).
 - **Ohne KI:** Vorlagen aus Sätzen der Grundpositionen; halbautomatischer Weg über das eigene Chat-Konto (manuelles Kopieren/Einfügen, keine Automatik).
 - **Zeichenlimits** in 100er-Schritten, Hervorhebungen `**fett**` und `[[Schlüsselsatz]]` (fett + blau), zählen nicht zum Limit.
 - **Mediensuche** über Bing- und Google-News-Feeds, «Nicht relevant» je Menü, ein Leserbrief bzw. Kommentar pro Medienartikel.
@@ -100,9 +100,8 @@ Browser dürfen keine E-Mails versenden und keine fremden Feeds lesen. Das erled
 
 1. Python 3 installieren (python.org, «Add python.exe to PATH» ankreuzen).
 2. `helper\Helfer starten.bat` starten. Beim ersten Start entsteht `helper/config.json` mit einem Helfer-Schlüssel.
-3. **Gmail:** Zweistufige Bestätigung im Google-Konto aktivieren → App-Passwort erstellen → in `config.json` unter `gmail` eintragen.
 3. Zugangsdaten bequem in der App unter **Admin › Zugangsdaten & Schnittstellen** eintragen (werden nur in `helper/config.json` gespeichert):
-   - **Gmail:** Zweistufige Bestätigung aktivieren → App-Passwort erstellen; in Gmail IMAP aktivieren (für Medienanfragen).
+   - **E-Mail-Konto:** Adresse `medien@grundrechtsinitiative.ch` und Passwort des Postfachs. Server ergeben sich aus der Adresse (`mail.grundrechtsinitiative.ch`, Postausgang 465 SSL/TLS, Posteingang 993 SSL/TLS), wie in Thunderbird. Jede versandte E-Mail wird per IMAP in «Gesendet» abgelegt; Medienanfragen kommen aus dem Posteingang. Das Passwort steht nur geschützt (Windows: DPAPI) in `config.json`. Gmail geht weiterhin (App-Passwort, Server automatisch).
    - **LinkedIn:** Zugangstoken (`w_member_social`) und Personen-ID (`urn:li:person:…`).
    - **Facebook:** Seiten-ID und Seiten-Zugangstoken (Verbindungstest).
 4. **Für GitHub Pages:** https://samuelhochi.github.io ist im Helfer bereits freigegeben. Auf der Anmeldeseite der Pages-Fassung unter «Verbindung zum lokalen Helfer» den Helfer-Schlüssel aus dem Helfer-Fenster eintragen. Wird die App vom Helfer selbst geöffnet (http://127.0.0.1:8765), geschieht das automatisch.
@@ -132,7 +131,7 @@ npm run typecheck    # TypeScript
 3. Im Repository: *Settings › Pages › Source: GitHub Actions*.
 4. Jeder Push auf `main` testet, baut und veröffentlicht automatisch.
 
-Vertraulich und nie im Repository: Kontaktliste und Dokumente im `Quellenordner`, das Einrichtungspasswort, Zugangsdaten (Gmail, LinkedIn, Facebook) und Benutzerkonten. Weitere Computer erhalten den Quellenordner auf internem Weg.
+Vertraulich und nie im Repository: Kontaktliste und Dokumente im `Quellenordner`, das Einrichtungspasswort, Zugangsdaten (E-Mail-Konto, LinkedIn, Facebook) und Benutzerkonten. Weitere Computer erhalten den Quellenordner auf internem Weg.
 
 ## Technik
 

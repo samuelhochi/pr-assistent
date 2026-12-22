@@ -135,7 +135,7 @@ function Account() {
 
 // ---------------------------------------------------------------- Kontoverknüpfungen
 const CONN: { id: helper.ConnName; label: string; icon: ReactNode; desc: string }[] = [
-  { id: 'email', label: 'E-Mail-Konto (Gmail)', icon: <LuMail />, desc: 'Versand von E-Mails und Leserbriefen, automatische Erfassung von Medienanfragen.' },
+  { id: 'email', label: 'E-Mail-Konto', icon: <LuMail />, desc: 'Versand von News-E-Mails, Leserbriefen und Kommentaren, Kopie in «Gesendet», automatische Erfassung von Medienanfragen.' },
   { id: 'linkedin', label: 'LinkedIn', icon: <LuLinkedin />, desc: 'Veröffentlichung von Beiträgen mit Bild.' },
   { id: 'facebook', label: 'Facebook-Seite', icon: <LuFacebook />, desc: 'Verknüpfung der Facebook-Seite (Verbindungsprüfung).' },
   { id: 'openai', label: 'ChatGPT / OpenAI', icon: <LuSparkles />, desc: 'Gewählt: manueller Weg über Ihr ChatGPT-Konto. Keine API, keine automatischen Kosten.' },
@@ -191,10 +191,15 @@ function Connections() {
 }
 
 // ---------------------------------------------------------------- Zugangsdaten
-const FIELDS: { key: string; label: string; help?: string; group: string }[] = [
-  { key: 'gmail.address', label: 'Gmail-Adresse', group: 'E-Mail (Gmail)' },
-  { key: 'gmail.app_password', label: 'App-Passwort', help: 'Google-Konto › Sicherheit › Zweistufige Bestätigung › App-Passwörter. IMAP in Gmail aktivieren.', group: 'E-Mail (Gmail)' },
-  { key: 'gmail.sender_name', label: 'Absendername', group: 'E-Mail (Gmail)' },
+const FIELDS: { key: string; label: string; help?: string; placeholder?: string; group: string }[] = [
+  { key: 'gmail.address', label: 'E-Mail-Adresse', placeholder: 'medien@grundrechtsinitiative.ch', help: 'Postfach für den Versand aller News-E-Mails, Leserbriefe und Kommentare.', group: 'E-Mail-Konto' },
+  { key: 'gmail.app_password', label: 'Passwort', help: 'Passwort des Postfachs (bei Gmail ein App-Passwort). Wird nur geschützt im Helfer gespeichert.', group: 'E-Mail-Konto' },
+  { key: 'gmail.sender_name', label: 'Absendername', placeholder: 'Grundrechtsinitiative', group: 'E-Mail-Konto' },
+  { key: 'gmail.sent_copy', label: 'Kopie in «Gesendet»', help: 'Jede versandte E-Mail im Ordner «Gesendet» des Postfachs ablegen (sichtbar in Thunderbird). Bei Rundmails eine Kopie mit allen Empfängern als Bcc.', group: 'E-Mail-Konto' },
+  { key: 'gmail.smtp_host', label: 'Postausgang (SMTP)', placeholder: 'mail.grundrechtsinitiative.ch', help: 'Leer lassen: wird aus der Adresse gebildet (mail.<Domain>; Gmail automatisch).', group: 'E-Mail-Konto' },
+  { key: 'gmail.smtp_port', label: 'Port Postausgang', placeholder: '465', help: 'Leer = 465 (SSL/TLS); 587 = STARTTLS.', group: 'E-Mail-Konto' },
+  { key: 'gmail.imap_host', label: 'Posteingang (IMAP)', placeholder: 'mail.grundrechtsinitiative.ch', help: 'Für «Gesendet» und Medienanfragen. Leer lassen: wie oben.', group: 'E-Mail-Konto' },
+  { key: 'gmail.imap_port', label: 'Port Posteingang', placeholder: '993', help: 'Leer = 993 (SSL/TLS).', group: 'E-Mail-Konto' },
   { key: 'linkedin.access_token', label: 'Zugangstoken', help: 'Berechtigung w_member_social; läuft nach 60 Tagen ab.', group: 'LinkedIn' },
   { key: 'linkedin.author_urn', label: 'Personen-ID', help: 'urn:li:person:…', group: 'LinkedIn' },
   { key: 'linkedin.api_version', label: 'API-Version', help: 'JJJJMM, z. B. 202510', group: 'LinkedIn' },
@@ -261,10 +266,15 @@ function Credentials() {
                   const multi = f.key === 'media_keywords' || f.key === 'allowed_origins';
                   return (
                     <Field key={f.key} label={f.label} className={multi ? 'full' : ''} htmlFor={`cf-${f.key}`} help={<>{d.secret && <span className={`badge ${d.set ? 'ok' : ''}`}>{d.set ? 'gesetzt' : 'leer'}</span>} {f.help}</>}>
-                      {multi ? (
+                      {f.key === 'gmail.sent_copy' ? (
+                        <select id={`cf-${f.key}`} className="select" value={(vals[f.key] || 'ja').toLowerCase() === 'nein' ? 'nein' : 'ja'} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}>
+                          <option value="ja">Ja</option>
+                          <option value="nein">Nein</option>
+                        </select>
+                      ) : multi ? (
                         <textarea id={`cf-${f.key}`} className="textarea" rows={4} value={vals[f.key] ?? ''} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
                       ) : (
-                        <input id={`cf-${f.key}`} className="input" type={d.secret ? 'password' : 'text'} autoComplete="off" placeholder={d.secret && d.set ? '•••••••• (unverändert)' : ''} value={vals[f.key] ?? ''} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
+                        <input id={`cf-${f.key}`} className="input" type={d.secret ? 'password' : 'text'} autoComplete="off" placeholder={d.secret && d.set ? '•••••••• (unverändert)' : f.placeholder ?? ''} value={vals[f.key] ?? ''} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
                       )}
                     </Field>
                   );

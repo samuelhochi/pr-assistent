@@ -4,7 +4,8 @@ Lokaler Helfer für den Medien- und PR-Assistenten der Grundrechtsinitiative.
 
 - Anmeldung (Name + E-Mail + Passwort), Benutzerverwaltung, Sitzungen  → auth.py
 - stellt die App offline unter http://127.0.0.1:8765 bereit (Ordner ../dist)
-- E-Mail über Gmail (SMTP versenden, IMAP Medienanfragen abrufen) mit App-Passwort
+- E-Mail über das eigene Postfach (Standard: medien@grundrechtsinitiative.ch, SMTP versenden,
+  Kopie in «Gesendet», IMAP Medienanfragen abrufen); Gmail weiterhin möglich
 - LinkedIn-Beiträge (REST-API), Facebook-Verbindungstest (Graph-API)
 - Nachrichten-Feeds (Bing, Google), Text von grundrechtsinitiative.ch
 
@@ -27,6 +28,7 @@ import smtplib
 import ssl
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -43,7 +45,7 @@ sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
 import kdrive  # noqa: E402
 
-VERSION = "2.5.1"
+VERSION = "2.6.0"
 CONFIG_PATH = Path(os.environ.get("HWA_CONFIG") or HERE / "config.json")
 SENT_LOG = Path(os.environ.get("HWA_SENT_LOG") or HERE / "sent_log.json")
 STATIC_DIR = (HERE.parent / "dist").resolve()
@@ -57,7 +59,8 @@ DEFAULT_CONFIG = {
     "port": 8765,
     "helper_key": "",
     "allowed_origins": ["http://127.0.0.1:8765", "http://localhost:8765", "https://samuelhochi.github.io"],
-    "gmail": {"address": "", "app_password": "", "sender_name": ""},
+    # E-Mail-Konto (Schlüssel «gmail» aus Kompatibilität). Server leer = aus der Adresse abgeleitet.
+    "gmail": {"address": "", "app_password": "", "sender_name": "", "smtp_host": "", "smtp_port": "", "imap_host": "", "imap_port": "", "sent_copy": "ja"},
     "linkedin": {"access_token": "", "author_urn": "", "api_version": "202510"},
     "facebook": {"page_id": "", "page_access_token": ""},
     "source_dir": "",
@@ -68,6 +71,7 @@ DEFAULT_CONFIG = {
 # Felder, die Administratoren in der App ändern dürfen; geheime Felder werden nie zurückgegeben.
 EDITABLE = {
     "gmail.address": False, "gmail.app_password": True, "gmail.sender_name": False,
+    "gmail.smtp_host": False, "gmail.smtp_port": False, "gmail.imap_host": False, "gmail.imap_port": False, "gmail.sent_copy": False,
     "linkedin.access_token": True, "linkedin.author_urn": False, "linkedin.api_version": False,
     "facebook.page_id": False, "facebook.page_access_token": True,
     "allowed_origins": False, "media_keywords": False, "source_dir": False,
@@ -274,10 +278,98 @@ def site_text(path: str) -> dict:
     return {"url": url, "title": " ".join(p.title.split()), "markdown": "\n\n".join(lines), "fetchedAt": datetime.now(timezone.utc).isoformat()}
 
 
-# ---------------------------------------------------------------- Gmail: Versand
+# ---------------------------------------------------------------- E-Mail: Versand
+MAIL_DEFAULT = "medien@grundrechtsinitiative.ch"
+
+
 def mail_ready() -> bool:
     g = CFG.get("gmail", {})
     return bool(g.get("address") and g.get("app_password"))
+
+
+def mail_password() -> str:
+    """Passwort des Postfachs – geschützt gespeichert (DPAPI); ältere Klartext-Einträge werden weiter gelesen."""
+    v = CFG["gmail"].get("app_password") or ""
+    return kdrive.unprotect(v) if v.startswith(("dpapi:", "plain:")) else v
+
+
+def mail_servers() -> dict:
+    """SMTP/IMAP-Server: eingetragen oder aus der Adresse abgeleitet (Gmail bzw. mail.<Domain>)."""
+    g = CFG["gmail"]
+    dom = (g.get("address") or MAIL_DEFAULT).split("@")[-1].lower()
+    gmail = dom in ("gmail.com", "googlemail.com")
+
+    def port(v, d):
+        try:
+            return int(str(v).strip() or d)
+        except ValueError:
+            return d
+
+    return {
+        "gmail": gmail,
+        "smtp": ((g.get("smtp_host") or "").strip() or ("smtp.gmail.com" if gmail else f"mail.{dom}"), port(g.get("smtp_port"), 465)),
+        "imap": ((g.get("imap_host") or "").strip() or ("imap.gmail.com" if gmail else f"mail.{dom}"), port(g.get("imap_port"), 993)),
+    }
+
+
+def smtp_connect(timeout: int = 30):
+    host, port = mail_servers()["smtp"]
+    ctx = ssl.create_default_context()
+    if port == 465:
+        s = smtplib.SMTP_SSL(host, port, context=ctx, timeout=timeout)
+    else:  # 587: STARTTLS
+        s = smtplib.SMTP(host, port, timeout=timeout)
+        s.starttls(context=ctx)
+    s.login(CFG["gmail"]["address"], mail_password())
+    return s
+
+
+def imap_connect(timeout: int = 30):
+    host, port = mail_servers()["imap"]
+    try:
+        imap = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=timeout)
+    except TypeError:  # ältere Python-Versionen ohne timeout
+        imap = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context())
+    imap.login(CFG["gmail"]["address"], mail_password())
+    return imap
+
+
+def sent_folder(imap) -> str:
+    """Ordner «Gesendet» über das IMAP-Merkmal \\Sent finden (sonst übliche Namen)."""
+    typ, data = imap.list()
+    names = []
+    for raw in data or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        m = re.match(r'\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)$', line)
+        if not m:
+            continue
+        name = m.group("name").strip()
+        if "\\sent" in m.group("flags").lower():
+            return name
+        names.append(name.strip('"'))
+    for cand in ("Sent", "INBOX.Sent", "Gesendet", "Sent Items", "Sent Messages", "[Gmail]/Gesendet"):
+        if cand in names:
+            return f'"{cand}"' if " " in cand else cand
+    return "Sent"
+
+
+def save_sent_copy(msg: EmailMessage) -> bool:
+    """Kopie in «Gesendet» ablegen, damit sie auch in Thunderbird erscheint (Gmail macht das selbst)."""
+    if mail_servers()["gmail"] or (CFG["gmail"].get("sent_copy") or "ja").strip().lower() in ("nein", "no", "0", "false"):
+        return False
+    try:
+        imap = imap_connect(timeout=20)
+        try:
+            imap.append(sent_folder(imap), "\\Seen", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+            return True
+        finally:
+            try:
+                imap.logout()
+            except Exception:
+                pass
+    except Exception as e:  # noqa: BLE001 – Versand war erfolgreich; die Kopie ist nur ein Zusatz
+        print(f"Hinweis: Kopie in «Gesendet» nicht abgelegt ({type(e).__name__}: {e})")
+        return False
 
 
 DATA_IMG = re.compile(r'src="data:(image/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=]+)"')
@@ -315,8 +407,7 @@ def build_message(p: dict, rcpt: str) -> EmailMessage:
 
 def send_mail(p: dict) -> dict:
     if not mail_ready():
-        raise ApiError("Gmail ist nicht eingerichtet (Admin › Kontoverknüpfungen).")
-    g = CFG["gmail"]
+        raise ApiError("Das E-Mail-Konto ist nicht eingerichtet (Admin › Zugangsdaten & Schnittstellen).")
     to = [t.strip().lower() for t in p.get("to", []) if isinstance(t, str) and re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", t.strip(), re.I)]
     if not to:
         raise ApiError("Keine gültigen Empfänger.")
@@ -327,9 +418,7 @@ def send_mail(p: dict) -> dict:
     targets = [t for t in to if t not in already]
     skipped = [t for t in to if t in already]
     sent: list[str] = []
-    ctx = ssl.create_default_context()
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ctx, timeout=30) as s:
-        s.login(g["address"], g["app_password"])
+    with smtp_connect() as s:
         for rcpt in targets:  # einzeln senden: Empfänger sehen einander nicht
             s.send_message(build_message(p, rcpt))
             sent.append(rcpt)
@@ -340,10 +429,17 @@ def send_mail(p: dict) -> dict:
                     if rcpt not in log[draft_id]:
                         log[draft_id].append(rcpt)
                     save_sent_log(log)
-    return {"sent": sent, "skipped": skipped}
+    copied = False
+    if sent:
+        # eine Kopie pro Versand: bei einer Rundmail mit allen Empfängern als Bcc
+        copy = build_message(p, sent[0] if len(sent) == 1 else CFG["gmail"]["address"])
+        if len(sent) > 1:
+            copy["Bcc"] = ", ".join(sent)
+        copied = save_sent_copy(copy)
+    return {"sent": sent, "skipped": skipped, "sentCopy": copied}
 
 
-# ---------------------------------------------------------------- Gmail: Medienanfragen abrufen (IMAP)
+# ---------------------------------------------------------------- E-Mail: Medienanfragen abrufen (IMAP)
 def _dec(s: str | None) -> str:
     try:
         return str(make_header(decode_header(s or "")))
@@ -377,16 +473,12 @@ def match_keywords(subject: str, body: str, keywords: list[str]) -> list[str]:
 def fetch_media_requests(days: int = 30) -> dict:
     if not mail_ready():
         raise ApiError("Das E-Mail-Konto ist nicht verbunden (Admin › Kontoverknüpfungen).")
-    g = CFG["gmail"]
     keywords = CFG.get("media_keywords") or DEFAULT_CONFIG["media_keywords"]
     since = (datetime.now() - timedelta(days=max(1, min(days, 365)))).strftime("%d-%b-%Y")
     items = []
+    imap = None
     try:
-        imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, ssl_context=ssl.create_default_context(), timeout=30)
-    except TypeError:  # ältere Python-Versionen ohne timeout
-        imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, ssl_context=ssl.create_default_context())
-    try:
-        imap.login(g["address"], g["app_password"])
+        imap = imap_connect()
         imap.select("INBOX", readonly=True)
         typ, data = imap.search(None, "SINCE", since)
         ids = (data[0] or b"").split()[-300:]
@@ -409,10 +501,11 @@ def fetch_media_requests(days: int = 30) -> dict:
             if len(items) >= 100:
                 break
     except imaplib.IMAP4.error as e:
-        raise ApiError(f"Anmeldung am E-Mail-Postfach fehlgeschlagen ({e}). IMAP in Gmail aktiviert und App-Passwort korrekt?", 502) from None
+        raise ApiError(f"Anmeldung am E-Mail-Postfach fehlgeschlagen ({e}). Adresse, Passwort und Posteingangs-Server prüfen.", 502) from None
     finally:
         try:
-            imap.logout()
+            if imap is not None:
+                imap.logout()
         except Exception:
             pass
     return {"items": items, "keywords": keywords}
@@ -498,9 +591,15 @@ def test_connection(name: str) -> dict:
         if name == "email":
             if not mail_ready():
                 raise ApiError("Nicht eingerichtet.")
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=20) as s:
-                s.login(CFG["gmail"]["address"], CFG["gmail"]["app_password"])
-            return {"ok": True, "message": f"Anmeldung bei Gmail als {CFG['gmail']['address']} erfolgreich."}
+            sv = mail_servers()
+            with smtp_connect(timeout=20):
+                pass
+            imap = imap_connect(timeout=20)
+            try:
+                folder = sent_folder(imap).strip('"')
+            finally:
+                imap.logout()
+            return {"ok": True, "message": f"Anmeldung als {CFG['gmail']['address']} erfolgreich: Postausgang {sv['smtp'][0]}:{sv['smtp'][1]}, Posteingang {sv['imap'][0]}:{sv['imap'][1]}, Ordner «{folder}»."}
         if name == "linkedin":
             if not linkedin_ready():
                 raise ApiError("Nicht eingerichtet.")
@@ -521,7 +620,9 @@ def test_connection(name: str) -> dict:
     except ApiError:
         raise
     except smtplib.SMTPAuthenticationError:
-        return {"ok": False, "message": "Gmail-Anmeldung fehlgeschlagen. Adresse und App-Passwort prüfen."}
+        return {"ok": False, "message": "Anmeldung beim Postausgangs-Server abgelehnt. Adresse und Passwort prüfen."}
+    except imaplib.IMAP4.error:
+        return {"ok": False, "message": "Anmeldung beim Posteingangs-Server abgelehnt. Adresse und Passwort prüfen."}
     except urllib.error.HTTPError as e:
         return {"ok": False, "message": f"Der Dienst meldet Fehler {e.code}. Zugangsdaten prüfen."}
     except Exception as e:  # noqa: BLE001
@@ -551,7 +652,11 @@ def update_admin_config(patch: dict) -> dict:
         else:
             if not isinstance(val, str):
                 raise ApiError(f"«{key}» muss Text sein.")
-            if b:
+            if key.endswith(("_port",)) and val.strip() and not val.strip().isdigit():
+                raise ApiError("Der Port muss eine Zahl sein, z. B. 465 oder 993.")
+            if key == "gmail.app_password" and val.strip():
+                CFG["gmail"]["app_password"] = kdrive.protect(val.strip())  # nie im Klartext speichern
+            elif b:
                 CFG.setdefault(a, {})[b] = val.strip()
             else:
                 CFG[key] = val.strip()
@@ -1049,7 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as e:
             return self.json(e.status, {"error": str(e)})
         except smtplib.SMTPAuthenticationError:
-            return self.json(502, {"error": "Gmail-Anmeldung fehlgeschlagen. Bitte Adresse und App-Passwort prüfen."})
+            return self.json(502, {"error": "Anmeldung am E-Mail-Konto fehlgeschlagen. Bitte Adresse und Passwort prüfen (Admin › Zugangsdaten & Schnittstellen)."})
         except Exception as e:  # noqa: BLE001
             return self.json(500, {"error": f"{type(e).__name__}: {e}"})
 

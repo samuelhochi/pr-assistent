@@ -594,7 +594,7 @@ function Privacy() {
       <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
         <li>Alle Anwendungsdaten liegen ausschliesslich lokal in diesem Browser (IndexedDB). GitHub Pages liefert nur das Programm aus und speichert keine Daten.</li>
         <li>Es gibt keine automatischen KI-Funktionen und keine Verbindungen zu KI-Diensten. Beim halbautomatischen Chat-Weg kopieren Sie Texte selbst.</li>
-        <li>Zugangsdaten für Gmail und LinkedIn liegen nur in der Konfigurationsdatei des lokalen Helfers auf Ihrem Computer – nie im Programm oder im Repository.</li>
+        <li>Zugangsdaten für das E-Mail-Konto und LinkedIn liegen nur in der Konfigurationsdatei des lokalen Helfers auf Ihrem Computer – nie im Programm oder im Repository.</li>
         <li>Keine Tracking- oder Analysedienste, keine externen Schriften.</li>
         <li>Datensicherungen und Synchronisationsdateien enthalten alle Daten im Klartext. Bewahren Sie sie sicher auf.</li>
       </ul>

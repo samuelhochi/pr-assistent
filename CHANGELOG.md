@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [2.6.0] – 22.12.2026
+
+### Geändert
+- **Versand über medien@grundrechtsinitiative.ch:** News-E-Mails und Leserbriefe gehen über das eigene Postfach statt über Gmail (SMTP mail.grundrechtsinitiative.ch:465, SSL/TLS). Server werden aus der Adresse gebildet und lassen sich unter Admin › Zugangsdaten anpassen (auch Port 587/STARTTLS). Gmail bleibt möglich.
+- **Kopie in «Gesendet»:** Jede versandte E-Mail wird per IMAP (993) im Ordner «Gesendet» abgelegt und ist so auch in Thunderbird sichtbar; bei Rundmails eine Kopie mit allen Empfängern als Bcc. Abschaltbar.
+- Medienanfragen werden aus dem Posteingang desselben Postfachs gelesen.
+- Das Postfach-Passwort wird nur noch geschützt gespeichert (Windows: DPAPI), nicht mehr im Klartext.
+- Der Verbindungstest meldet Postausgang, Posteingang und den gefundenen Ordner «Gesendet».
+- Das gemeinsame kDrive-Konto heisst jetzt medien@grundrechtsinitiative.ch (vorher info@autokratie.ch).
+
 ## [2.5.1] – 22.12.2026
 
 ### Geändert

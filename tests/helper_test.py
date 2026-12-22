@@ -177,11 +177,13 @@ class FeedSiteMailTest(unittest.TestCase):
         self._fetch = server.fetch
         self._gmail = dict(server.CFG["gmail"])
         self._smtp = server.smtplib.SMTP_SSL
+        self._imap = server.imaplib.IMAP4_SSL
 
     def tearDown(self):
         server.fetch = self._fetch
         server.CFG["gmail"] = self._gmail
         server.smtplib.SMTP_SSL = self._smtp
+        server.imaplib.IMAP4_SSL = self._imap
 
     def test_bing_and_google(self):
         server.fetch = lambda url, timeout=15: BING if "bing" in url else GOOGLE
@@ -247,6 +249,57 @@ class FeedSiteMailTest(unittest.TestCase):
         server.smtplib.SMTP_SSL = FakeSMTP
         res = server.send_mail({"to": ["a@b.ch", "c@d.ch"], "draftId": "d1", "subject": "S", "text": "T", "html": "<p>T</p>"})
         self.assertEqual((res["sent"], res["skipped"], sent_to), (["c@d.ch"], ["a@b.ch"], ["c@d.ch"]))
+
+    def test_own_mailbox_with_sent_copy(self):
+        """Versand über medien@grundrechtsinitiative.ch (mail.<Domain>, 465) und Kopie in «Gesendet» (IMAP 993)."""
+        server.CFG["gmail"] = dict(server.DEFAULT_CONFIG["gmail"])
+        server.update_admin_config({"gmail.address": "medien@grundrechtsinitiative.ch", "gmail.app_password": "Postfach-Geheim-1", "gmail.sender_name": "Grundrechtsinitiative"})
+        self.assertNotIn("Postfach-Geheim-1", json.dumps(server.CFG), "Passwort nie im Klartext")
+        self.assertEqual(server.mail_password(), "Postfach-Geheim-1")
+        log = {"smtp": [], "imap": [], "sent": [], "appended": []}
+
+        class FakeSMTP:
+            def __init__(self, host, port, **k): log["smtp"].append((host, port))
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def login(self, user, pw): log["login"] = (user, pw)
+            def send_message(self, m): log["sent"].append(m["To"])
+
+        class FakeIMAP:
+            def __init__(self, host, port, **k): log["imap"].append((host, port))
+            def login(self, user, pw): pass
+            def list(self): return "OK", [b'(\\HasNoChildren) "." "INBOX"', b'(\\HasNoChildren \\Sent) "." "Sent"']
+            def append(self, folder, flags, date, data): log["appended"].append((folder, flags, data))
+            def logout(self): pass
+
+        server.smtplib.SMTP_SSL = FakeSMTP
+        server.imaplib.IMAP4_SSL = FakeIMAP
+        server.save_sent_log({})
+        res = server.send_mail({"to": ["a@b.ch", "c@d.ch"], "draftId": "n1", "subject": "News", "text": "T", "html": "<p>T</p>"})
+        self.assertEqual((res["sent"], res["sentCopy"]), (["a@b.ch", "c@d.ch"], True))
+        self.assertEqual(log["smtp"], [("mail.grundrechtsinitiative.ch", 465)])
+        self.assertEqual(log["login"], ("medien@grundrechtsinitiative.ch", "Postfach-Geheim-1"))
+        self.assertEqual(log["imap"], [("mail.grundrechtsinitiative.ch", 993)])
+        folder, flags, data = log["appended"][0]
+        self.assertEqual((folder, flags), ('"Sent"', "\\Seen"))
+        self.assertIn(b"Bcc: a@b.ch, c@d.ch", data)
+        self.assertIn(b"From: Grundrechtsinitiative <medien@grundrechtsinitiative.ch>", data)
+        # Leserbrief an eine Person: Kopie mit dem Empfänger
+        log["appended"].clear()
+        server.send_mail({"to": ["redaktion@zeitung.ch"], "draftId": "l1", "subject": "Leserbrief", "text": "T", "html": "<p>T</p>"})
+        self.assertIn(b"To: redaktion@zeitung.ch", log["appended"][0][2])
+        self.assertNotIn(b"Bcc:", log["appended"][0][2])
+        # Verbindungstest meldet Server und Ordner
+        r = server.test_connection("email")
+        self.assertTrue(r["ok"])
+        self.assertIn("mail.grundrechtsinitiative.ch:465", r["message"])
+        # eigene Server und Kopie abschaltbar
+        server.update_admin_config({"gmail.smtp_host": "mail.infomaniak.com", "gmail.sent_copy": "nein"})
+        log["smtp"].clear(); log["appended"].clear()
+        server.send_mail({"to": ["x@y.ch"], "draftId": "l2", "subject": "S", "text": "T", "html": "<p>T</p>"})
+        self.assertEqual((log["smtp"], log["appended"]), ([("mail.infomaniak.com", 465)], []))
+        with self.assertRaises(server.ApiError):
+            server.update_admin_config({"gmail.smtp_port": "abc"})
 
     def test_admin_config_masks_secrets(self):
         server.update_admin_config({"gmail.app_password": "geheim", "gmail.address": "me@gmail.com"})

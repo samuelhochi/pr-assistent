@@ -96,7 +96,7 @@ export function HelpPage() {
         </section>
 
         <section className="card card-pad help-doc">
-          <h2>Lokaler Helfer (Gmail, LinkedIn, Feeds)</h2>
+          <h2>Lokaler Helfer (E-Mail, LinkedIn, Feeds)</h2>
           <p>Browser dürfen aus Sicherheitsgründen keine E-Mails versenden. Das übernimmt ein kleines Python-Programm auf Ihrem Computer.</p>
           <ol>
             <li>
@@ -109,7 +109,7 @@ export function HelpPage() {
               Beim ersten Start das Startpasswort für «Admin» eingeben. Danach erledigt die App die Verbindung automatisch, wenn sie über http://127.0.0.1:8765 geöffnet wird.
             </li>
             <li>
-              <strong>Gmail:</strong> Im Google-Konto die Zweistufige Bestätigung aktivieren, ein «App-Passwort» erstellen und unter <a href="#/admin?tab=zugang">Admin › Zugangsdaten</a> eintragen. Für Medienanfragen in Gmail IMAP aktivieren.
+              <strong>E-Mail:</strong> News-E-Mails, Leserbriefe und Kommentare gehen über das Postfach <strong>medien@grundrechtsinitiative.ch</strong>. Unter <a href="#/admin?tab=zugang">Admin › Zugangsdaten</a> Adresse und Passwort des Postfachs eintragen; die Server (mail.grundrechtsinitiative.ch, 465 und 993) ergeben sich aus der Adresse. Jede versandte E-Mail erscheint im Ordner «Gesendet» (auch in Thunderbird). Medienanfragen werden aus dem Posteingang desselben Postfachs gelesen.
             </li>
             <li>
               <strong>LinkedIn / Facebook:</strong> Zugangstoken und Personen- bzw. Seiten-ID unter <a href="#/admin?tab=zugang">Admin › Zugangsdaten</a> eintragen und unter «Kontoverknüpfungen» testen.
@@ -120,7 +120,7 @@ export function HelpPage() {
           <h3>Gemeinsame Daten auf dem kDrive</h3>
           <ul>
             <li>
-              Alle Daten liegen im kDrive der Grundrechtsinitiative im Ordner <strong>PR_Assistent_Datenbank</strong> (Daten und Quellenordner). Auf jedem Computer läuft die <strong>kDrive-App</strong>, angemeldet mit dem gemeinsamen Konto (info@autokratie.ch); sie synchronisiert diesen Ordner. Der lokale Helfer liest und schreibt ihn. Direkter Zugriff per WebDAV ist nur mit kSuite Pro möglich.
+              Alle Daten liegen im kDrive der Grundrechtsinitiative im Ordner <strong>PR_Assistent_Datenbank</strong> (Daten und Quellenordner). Auf jedem Computer läuft die <strong>kDrive-App</strong>, angemeldet mit dem gemeinsamen Konto (medien@grundrechtsinitiative.ch); sie synchronisiert diesen Ordner. Der lokale Helfer liest und schreibt ihn. Direkter Zugriff per WebDAV ist nur mit kSuite Pro möglich.
             </li>
             <li>
               Gespeichert wird in den synchronisierten Ordner; die kDrive-App lädt die Änderung hoch. Änderungen der anderen erscheinen, sobald die kDrive-App sie heruntergeladen hat (meist nach wenigen Sekunden) – spätestens beim nächsten Abgleich nach 30 Sekunden. Ist der Ordner nicht erreichbar, ist der Assistent <strong>nur lesbar</strong>.

@@ -627,7 +627,7 @@ export function Editor({ id }: { id: string }) {
           <section className="card card-pad stack">
             <h2>{d.channel === 'kommentar' ? 'Abschliessen' : 'Senden & Veröffentlichen'}</h2>
             {d.channel !== 'kommentar' && helperHint}
-            {helperOk && !mailReady && (d.channel === 'email' || d.channel === 'leserbrief') && <span className="small muted">Gmail ist im Helfer nicht eingerichtet (siehe Hilfe).</span>}
+            {helperOk && !mailReady && (d.channel === 'email' || d.channel === 'leserbrief') && <span className="small muted">Das E-Mail-Konto ist im Helfer nicht eingerichtet (Admin › Zugangsdaten).</span>}
             {d.channel === 'email' && (
               <>
                 <button className="btn" disabled={!mailReady || busy || !can('send') || !d.body.trim()} onClick={() => setSendOpen('test')}>
