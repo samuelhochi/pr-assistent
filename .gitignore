@@ -29,3 +29,5 @@ Thumbs.db
 
 # Hilfsordner für das Hochladen im Browser
 /GitHub-Upload/
+# Zwischenspeicher des Helfers (Kopie der kDrive-Daten)
+helper/cache/
