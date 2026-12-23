@@ -17,7 +17,13 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+
+def today_ch() -> date:
+    """«Heute» in Schweizer Zeit – wie im Test-Browser (timezone_id Europe/Zurich), unabhängig von der Uhr des Testrechners."""
+    return datetime.now(ZoneInfo("Europe/Zurich")).date()
 
 from playwright.sync_api import Page, expect, sync_playwright
 
@@ -33,7 +39,7 @@ PORT = 8799
 DAV_PORT = 8797
 DAV_URL = f"http://127.0.0.1:{DAV_PORT}"
 # Testanlass immer am 10. des nächsten Monats (unabhängig vom heutigen Datum)
-_NEXT = (__import__("datetime").date.today().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=10)
+_NEXT = (today_ch().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=10)
 EVENT_ISO, EVENT_CH, EVENT_ICS = _NEXT.isoformat(), _NEXT.strftime("%d.%m.%Y"), _NEXT.strftime("%Y%m%d")
 SETUP_PW = "Test-Einrichtung-77"  # nur für Tests; das produktive Einrichtungspasswort steht nur als Hash im Helfer
 OWN_PW = "Sicheres-Kennwort-2026"
@@ -746,7 +752,7 @@ def run_main_flow(page: Page, tmp: Path):
 
     @step("News-E-Mail-Planer direkt auf «News-E-Mail»: planen, Erinnerung, Entwurf erstellen, Rhythmus, Kalenderdatei")
     def _(page):
-        soon = date.today() + timedelta(days=2)
+        soon = today_ch() + timedelta(days=2)
         page.goto(BASE + "/#/dashboard")
         side = page.locator(".sidebar")
         expect(side.locator("a", has_text="Planer")).to_have_count(0)  # kein Untermenü
@@ -780,7 +786,7 @@ def run_main_flow(page: Page, tmp: Path):
         expect(row).to_contain_text("In Arbeit")
         expect(row.get_by_role("link", name="Öffnen")).to_be_visible()
         # Rhythmus: alle 2 Wochen über 6 Wochen = 4 Termine
-        start = date.today() + timedelta(days=20)
+        start = today_ch() + timedelta(days=20)
         page.get_by_role("button", name="Rhythmus anlegen").click()
         page.locator("#sr-s").fill(start.isoformat())
         page.locator("#sr-i").select_option("2wochen")
@@ -1185,7 +1191,7 @@ def run_portal_flow(page: Page, tmp: Path):
     def _(page):
         page.goto(BASE + "/#/portal/auswertung")
         page.get_by_label("Ziel (Unterschriften)").fill("1000")
-        page.get_by_label("Sammelfrist (Ende)").fill((date.today() + timedelta(days=100)).isoformat())
+        page.get_by_label("Sammelfrist (Ende)").fill((today_ch() + timedelta(days=100)).isoformat())  # «heute» wie im Browser (Schweizer Zeit)
         page.get_by_role("button", name="Einstellungen speichern").click()
         expect(page.locator(".toasts")).to_contain_text("Einstellungen gespeichert")
         expect(page.locator(".kpi", has_text="Total")).to_contain_text(re.compile(r"22 % von 1.000"))
