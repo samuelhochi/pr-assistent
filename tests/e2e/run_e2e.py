@@ -527,12 +527,23 @@ def run_main_flow(page: Page, tmp: Path):
         page.screenshot(path=str(ART / "03-statistik.png"), full_page=True)
     _(page)
 
-    @step("Lokaler Helfer: Schlüssel und Sitzung automatisch, Status geprüft")
+    @step("Lokaler Helfer: Schlüssel und Sitzung automatisch, veralteter Schlüssel wird erneuert, Status geprüft")
     def _(page):
         page.goto(BASE + "/#/email")
         page.get_by_role("link", name="Rundmail November").click()
         expect(page.get_by_text("Das E-Mail-Konto ist im Helfer nicht eingerichtet")).to_be_visible()
         expect(page.get_by_text("Der lokale Helfer läuft nicht")).to_have_count(0)
+        # Veralteter Schlüssel im Browser (z. B. nach Neuinstallation des Helfers): wird selbst erneuert
+        set_key = """async (k) => await new Promise((ok, no) => { const r = indexedDB.open('heimat-und-werte'); r.onerror = no; r.onsuccess = () => { const tx = r.result.transaction('settings', 'readwrite'); tx.objectStore('settings').put({ id: 'helperKey', value: k }); tx.oncomplete = () => { r.result.close(); ok(true); }; tx.onerror = no; }; })"""
+        get_key = """async () => await new Promise((ok, no) => { const r = indexedDB.open('heimat-und-werte'); r.onerror = no; r.onsuccess = () => { const q = r.result.transaction('settings').objectStore('settings').get('helperKey'); q.onsuccess = () => { r.result.close(); ok(q.result ? q.result.value : ''); }; }; })"""
+        page.evaluate(set_key, "veralteter-schluessel")
+        page.reload()
+        page.goto(BASE + "/#/email")
+        page.get_by_role("link", name="Rundmail November").click()
+        expect(page.get_by_text("Das E-Mail-Konto ist im Helfer nicht eingerichtet")).to_be_visible()
+        expect(page.get_by_text("Der Helfer-Schlüssel stimmt nicht")).to_have_count(0)
+        fresh = page.evaluate(get_key)
+        assert fresh and fresh != "veralteter-schluessel", "Schlüssel wurde nicht erneuert"
     _(page)
 
 

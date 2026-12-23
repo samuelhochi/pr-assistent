@@ -2,6 +2,13 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [2.7.1] – 23.12.2026
+
+### Behoben
+- **«Der Helfer-Schlüssel stimmt nicht»** nach einer Neuinstallation des Helfers: Wird die App über http://127.0.0.1:8765 geöffnet, holt sie bei einem veralteten Schlüssel den aktuellen jetzt selbst und wiederholt die Anfrage. Bisher blieb der alte Schlüssel im Browser gespeichert, und die Anmeldung war auf diesem Weg nicht mehr möglich.
+- Zugangs-E-Mail des Unterschriften-Portals: Knopf «Zur Melde-Seite» statt der ausgeschriebenen Adresse (Textfassung behält die Adresse).
+- Browser-Tests unabhängig davon, ob die Testumgebung einen Mailserver erreicht.
+
 ## [2.7.0] – 22.12.2026
 
 ### Neu: Unterschriften-Portal

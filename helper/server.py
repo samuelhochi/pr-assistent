@@ -46,7 +46,7 @@ sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
 import kdrive  # noqa: E402
 
-VERSION = "2.7.0"
+VERSION = "2.7.1"
 CONFIG_PATH = Path(os.environ.get("HWA_CONFIG") or HERE / "config.json")
 SENT_LOG = Path(os.environ.get("HWA_SENT_LOG") or HERE / "sent_log.json")
 STATIC_DIR = (HERE.parent / "dist").resolve()

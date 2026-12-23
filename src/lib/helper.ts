@@ -61,7 +61,19 @@ export class HelperError extends Error {
   }
 }
 
-async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<T> {
+/** Gespeicherten Schlüssel verwerfen und den aktuellen beim Helfer holen (nur wenn die App vom Helfer ausgeliefert wird). */
+export async function refreshHelperKey(): Promise<boolean> {
+  if (!servedByHelper()) return false;
+  const url = (await getSetting<string>('helperUrl', location.origin)).replace(/\/$/, '');
+  if (url !== location.origin) return false;
+  const old = await getSetting<string>('helperKey', '');
+  await setSetting('helperKey', '');
+  const fresh = (await helperConfig()).key;
+  if (!fresh) await setSetting('helperKey', old);
+  return !!fresh && fresh !== old;
+}
+
+async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 30000, retried = false): Promise<T> {
   const cfg = await helperConfig();
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -88,6 +100,8 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 30000):
       setSessionToken(null);
       expiredListeners.forEach((f) => f());
     }
+    // Helfer hat einen neuen Schlüssel (z. B. nach Neuinstallation): einmal neu holen und wiederholen.
+    if (res.status === 401 && body?.code === 'key' && !retried && (await refreshHelperKey())) return call<T>(path, init, timeoutMs, true);
     if (res.status === 401 && body?.code === 'key') throw new HelperError('Der Helfer-Schlüssel stimmt nicht. Bitte unter «Verbindung zum lokalen Helfer» den Schlüssel aus dem Helfer-Fenster eintragen.', false, 401);
     throw new HelperError(body?.error || `Der Helfer meldet einen Fehler (${res.status}).`, false, res.status);
   }
